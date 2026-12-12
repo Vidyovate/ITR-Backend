@@ -187,8 +187,12 @@ class ReturnValidator
             $ok = abs($diff) < 1;
             $this->add('sal_ais', $ok ? 'pass' : 'warn', 'income', $b('Salary: Form 16 ↔ AIS', 'सैलरी: फॉर्म 16 ↔ AIS'),
                 $ok ? $b('Reported salary ' . $inr($s['gross'] ?? 0) . ' matches AIS exactly.', 'दर्ज सैलरी ' . $inr($s['gross'] ?? 0) . ' AIS से पूरी तरह मेल खाती है।')
-                    : $b('Reported salary differs from AIS by ' . $inr(abs($diff)) . '. If you changed jobs, add the other employer\'s salary.', 'दर्ज सैलरी AIS से ' . $inr(abs($diff)) . ' अलग है। नौकरी बदली हो तो दूसरी कंपनी की सैलरी भी जोड़ें।'),
-                $b('The department compares your return line by line with AIS; a lower salary triggers an adjustment u/s 143(1)(a).', 'विभाग आपके रिटर्न की AIS से हर लाइन मिलाता है; कम सैलरी पर 143(1)(a) में एडजस्टमेंट होता है।'), 'salary.gross');
+                    : ($diff < 0
+                        ? $b('Reported salary is ' . $inr(abs($diff)) . ' LESS than AIS. If you changed jobs, upload the other employer\'s Form 16 too.', 'दर्ज सैलरी AIS से ' . $inr(abs($diff)) . ' कम है। नौकरी बदली हो तो दूसरी कंपनी का Form 16 भी अपलोड करें।')
+                        : $b('Reported salary is ' . $inr($diff) . ' MORE than AIS. Check for a duplicate Form 16, or the employer may not have filed its TDS return yet — keep the Form 16 figure if it is correct.', 'दर्ज सैलरी AIS से ' . $inr($diff) . ' ज़्यादा है। देखें कि कोई Form 16 दो बार तो नहीं जुड़ा, या हो सकता है नियोक्ता ने अभी TDS रिटर्न नहीं भरा — अगर Form 16 सही है तो वही रखें।')),
+                $diff < 0
+                    ? $b('The department compares your return line by line with AIS; a lower salary triggers an adjustment u/s 143(1)(a).', 'विभाग आपके रिटर्न की AIS से हर लाइन मिलाता है; कम सैलरी पर 143(1)(a) में एडजस्टमेंट होता है।')
+                    : $b('Reporting more than AIS is not a problem for the department, but a duplicate entry would make you pay extra tax.', 'AIS से ज़्यादा दिखाना विभाग के लिए समस्या नहीं है, पर डुप्लिकेट एंट्री से आप ज़्यादा टैक्स भर देंगे।'), 'salary.gross');
         }
 
         // Salary slips without Form 16: are all months there?
@@ -351,10 +355,20 @@ class ReturnValidator
         }
 
         // ITR form: questionnaire vs data
-        $this->add('itr', $itrQ === $itrD ? 'pass' : 'warn', 'personal', $b('Correct ITR form', 'सही ITR फ़ॉर्म'),
-            $itrQ === $itrD ? $b("$itrD fits all your income sources.", "$itrD आपकी सभी आय के लिए सही है।")
-                : $b("Based on your figures the right form is $itrD (questionnaire suggested $itrQ). We have switched it automatically.", "आपके आंकड़ों के आधार पर सही फ़ॉर्म $itrD है (प्रश्नावली ने $itrQ बताया था)। हमने इसे अपने-आप बदल दिया है।"),
-            $b('A return in the wrong form is "defective" u/s 139(9) and must be filed again.', 'गलत फ़ॉर्म में भरा रिटर्न धारा 139(9) में "डिफेक्टिव" होता है और दोबारा भरना पड़ता है।'), null);
+        $rank = ['ITR-1' => 1, 'ITR-4' => 2, 'ITR-2' => 3, 'ITR-3' => 4];
+        if ($itrQ === $itrD) {
+            $this->add('itr', 'pass', 'personal', $b('Correct ITR form', 'सही ITR फ़ॉर्म'),
+                $b("$itrD fits all your income sources.", "$itrD आपकी सभी आय के लिए सही है।"), null, null);
+        } elseif (($rank[$itrD] ?? 0) < ($rank[$itrQ] ?? 0)) {
+            // figures fit a simpler form than the answers suggested (e.g. LTCG u/s 112A within ₹1.25 lakh in ITR-1) — nothing to fix
+            $this->add('itr', 'pass', 'personal', $b('Correct ITR form', 'सही ITR फ़ॉर्म'),
+                $b("Your answers pointed to $itrQ, but your actual figures fit the simpler $itrD, so $itrD is used. Nothing to do.", "आपके जवाबों से $itrQ लग रहा था, पर आपके असली आंकड़े आसान $itrD में फिट होते हैं, इसलिए $itrD लिया गया है। कुछ करने की ज़रूरत नहीं।"),
+                $b('A return in the wrong form is "defective" u/s 139(9) and must be filed again.', 'गलत फ़ॉर्म में भरा रिटर्न धारा 139(9) में "डिफेक्टिव" होता है और दोबारा भरना पड़ता है।'), null);
+        } else {
+            $this->add('itr', 'warn', 'personal', $b('Correct ITR form', 'सही ITR फ़ॉर्म'),
+                $b("Your figures need $itrD (your answers suggested $itrQ), so we switched to $itrD. Please check your answers in step 1 so they match your income.", "आपके आंकड़ों के लिए $itrD ज़रूरी है (जवाबों से $itrQ लग रहा था), इसलिए $itrD कर दिया गया है। कृपया चरण 1 के जवाब जाँच लें ताकि वे आपकी आय से मेल खाएँ।"),
+                $b('A return in the wrong form is "defective" u/s 139(9) and must be filed again.', 'गलत फ़ॉर्म में भरा रिटर्न धारा 139(9) में "डिफेक्टिव" होता है और दोबारा भरना पड़ता है।'), null);
+        }
 
         // HRA
         $rentPaid = N::pos($s['rentPaid'] ?? 0);

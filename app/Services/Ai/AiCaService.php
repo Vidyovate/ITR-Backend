@@ -60,7 +60,13 @@ TXT;
                 }
             }
         }
-        $reply ??= $this->rules->reply($message, $ctx);
+        if ($reply === null) {
+            $reply = $this->rules->reply($message, $ctx);
+            // answer in the language the question was typed in (Hindi / Hinglish → Hindi), whatever the UI language
+            if (RuleBasedCa::detectLang($message) === 'hi') {
+                $reply = ['en' => $reply['hi'], 'hi' => $reply['hi']];
+            }
+        }
 
         ChatMessage::create(['user_id' => $user->id, 'filing_id' => $filing?->id, 'role' => 'user', 'content' => $message, 'lang' => $lang, 'step' => $step]);
         $saved = ChatMessage::create([

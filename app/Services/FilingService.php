@@ -55,8 +55,27 @@ class FilingService
         $cmp = $this->calc->compare($f);
         $val = $this->validator->run($f);
 
+        // A change after validation (step 6) means the return must be checked again:
+        // steps 6 and 7 are re-opened instead of staying ✓ with stale figures.
+        $inputHash = self::inputHash($filing->engineData());
+        $prev = (array) ($filing->computation ?? []);
+        $validatedHash = $prev['validated_hash'] ?? null;
+        $done = $filing->completed_steps ?? [];
+        if (in_array(6, $done, true) && $filing->status !== 'filed') {
+            if ($validatedHash === null) {
+                $validatedHash = $inputHash;            // validated before this check existed
+            } elseif ($validatedHash !== $inputHash) {
+                $filing->completed_steps = array_values(array_diff($done, [6, 7]));
+                $filing->current_step = min((int) $filing->current_step, 6);
+                $validatedHash = null;
+                $filing->log('revalidation_needed');
+            }
+        }
+
         $filing->itr_form = $itr['type'];
         $filing->computation = [
+            'input_hash' => $inputHash,
+            'validated_hash' => $validatedHash,
             'itr' => $itr,
             'best' => $cmp['best'],
             'saving' => $cmp['saving'],
@@ -72,6 +91,33 @@ class FilingService
         $filing->save();
 
         return $filing;
+    }
+
+    /** Stable fingerprint of everything the user entered (key order and number types ignored). */
+    public static function inputHash(array $f): string
+    {
+        unset($f['itr_form']);
+        $norm = function ($v) use (&$norm) {
+            if (is_array($v)) {
+                if (!array_is_list($v)) {
+                    ksort($v);
+                }
+
+                return array_map($norm, $v);
+            }
+            if (is_bool($v) || $v === null) {
+                return $v;
+            }
+            if (is_numeric($v)) {
+                return round((float) $v, 2);
+            }
+
+            $v = trim((string) $v);
+
+            return $v === '' ? null : $v;
+        };
+
+        return md5(json_encode($norm($f)));
     }
 
     private function hasData(array $f): bool
@@ -164,6 +210,9 @@ class FilingService
         $filing->markStep($step);
         if ($step === 6) {
             $filing->status = 'ready';
+            $comp = (array) $filing->computation;
+            $comp['validated_hash'] = $comp['input_hash'] ?? self::inputHash($filing->engineData());
+            $filing->computation = $comp;
         }
         $filing->save();
         $filing->log('step_completed', ['step' => $step]);

@@ -33,7 +33,7 @@ class ReturnPreviewBuilder
             $r('Name', 'नाम', $p['name'] ?? ''),
             $r('PAN', 'PAN', strtoupper((string) ($p['pan'] ?? ''))),
             $r('Date of birth', 'जन्मतिथि', $p['dob'] ?? ''),
-            $r('Address', 'पता', trim(implode(', ', array_filter([$p['address'] ?? '', $p['city'] ?? '', $p['state'] ?? '', $p['pincode'] ?? ''])))),
+            $r('Address', 'पता', trim(implode(', ', array_filter(array_map(fn ($v) => trim((string) $v), [$p['flatNo'] ?? '', $p['address'] ?? '', $p['locality'] ?? '', $p['city'] ?? '', $p['state'] ?? '', $p['pincode'] ?? '']))))),
             $r('Mobile / Email', 'मोबाइल / ईमेल', trim(($p['mobile'] ?? '') . ' / ' . ($p['email'] ?? ''), ' /')),
             $r('Residential status', 'आवासीय स्थिति', ['resident' => 'Resident', 'rnor' => 'Resident but not ordinarily resident', 'nri' => 'Non-resident'][TaxCalculator::residency($p)]),
             $r('ITR form', 'ITR फ़ॉर्म', $itr['name']),
@@ -45,8 +45,22 @@ class ReturnPreviewBuilder
 
         if (!empty($a['salary']) || $res['salary']['gross'] > 0) {
             $S = $res['salary'];
+            $emps = array_values(array_filter((array) ($inc['salary']['employers'] ?? []), 'is_array'));
+            $empRows = [];
+            if (count($emps) > 1) {
+                foreach ($emps as $i => $e) {
+                    $n = $i + 1;
+                    $label = trim(($e['employer'] ?? '') . (($e['tan'] ?? '') !== '' ? ' (TAN ' . $e['tan'] . ')' : ''));
+                    $empRows[] = $r("Employer $n", "नियोक्ता $n", $label);
+                    $empRows[] = $r("Employer $n – gross salary", "नियोक्ता $n – कुल वेतन", (float) ($e['gross'] ?? 0));
+                    $empRows[] = $r("Employer $n – TDS", "नियोक्ता $n – TDS", (float) ($e['tds'] ?? 0));
+                }
+            } else {
+                $tan = strtoupper(trim((string) ($inc['salary']['employerTan'] ?? ($emps[0]['tan'] ?? ''))));
+                $empRows[] = $r('Employer', 'नियोक्ता', trim(($inc['salary']['employer'] ?? '') . ($tan !== '' ? " (TAN $tan)" : '')));
+            }
             $sections[] = self::section('schedule_s', 'Schedule S – Salary', 'शेड्यूल S – वेतन', [
-                $r('Employer', 'नियोक्ता', $inc['salary']['employer'] ?? ''),
+                ...$empRows,
                 $r('Gross salary', 'कुल वेतन', $S['gross'], '1'),
                 $r('Less: exempt allowances u/s 10 (HRA etc.)', 'घटाएँ: धारा 10 में छूट वाले भत्ते (HRA आदि)', $S['exempt_10'], '2'),
                 $r('Net salary', 'शुद्ध वेतन', $S['net_salary'], '3'),

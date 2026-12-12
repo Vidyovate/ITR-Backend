@@ -22,6 +22,21 @@ class RuleBasedCa
     ];
 
     /**
+     * Language the user typed in: 'hi' for Devanagari or Hinglish (Roman Hindi), 'en' for English, null if unclear.
+     */
+    public static function detectLang(string $text): ?string
+    {
+        if (preg_match('/\p{Devanagari}/u', $text)) {
+            return 'hi';
+        }
+        $words = preg_split('/[^a-z]+/', strtolower($text), -1, PREG_SPLIT_NO_EMPTY);
+        $hinglish = ['kya', 'kyu', 'kyun', 'kyon', 'kitna', 'kitni', 'kitne', 'kaise', 'kaisa', 'kab', 'kaun', 'kaunsa', 'kahan', 'mera', 'meri', 'mere', 'mujhe', 'hai', 'hain', 'nahi', 'nhi', 'karna', 'krna', 'karu', 'karun', 'aur', 'batao', 'bataye', 'chahiye', 'hoga', 'hogi', 'raha', 'rha', 'kuch', 'abhi', 'wala', 'wali', 'bhi', 'toh', 'ko', 'ka', 'ki', 'ke', 'se', 'me', 'mein', 'paisa', 'bacha', 'bachaye', 'bharna', 'bhare'];
+        $hits = count(array_intersect($words, $hinglish));
+
+        return $hits >= 2 ? 'hi' : ($words ? 'en' : null);
+    }
+
+    /**
      * @param array $ctx from ContextBuilder::build()
      * @return array{en:string,hi:string}
      */
@@ -148,11 +163,31 @@ class RuleBasedCa
             return ['en' => 'Listed equity / equity MF: held > 12 months → LTCG u/s 112A, first ₹1.25 lakh per year tax-free, then 12.5%. Held ≤ 12 months → STCG u/s 111A at 20%. Crypto / VDA: 30% flat, no set-off of losses. ITR-1/ITR-4 allow only LTCG 112A up to ₹1.25 lakh; otherwise ITR-2/ITR-3.',
                 'hi' => 'लिस्टेड शेयर / इक्विटी MF: 12 महीने से ज़्यादा रखा → 112A में LTCG, हर साल पहले ₹1.25 लाख टैक्स-फ्री, फिर 12.5%। 12 महीने या कम → 111A में STCG 20%। क्रिप्टो / VDA: 30% फ्लैट, घाटे का सेट-ऑफ नहीं। ITR-1/ITR-4 में केवल ₹1.25 लाख तक का 112A LTCG चलता है; वरना ITR-2/ITR-3।'];
         }
-        if ($has('refund', 'रिफंड')) {
-            $r = $ctx['result']['refund'] ?? 0;
+        if ($has('refund', 'रिफंड', 'wapas', 'वापस')) {
+            $res = (array) ($ctx['result'] ?? []);
+            $r = (float) ($res['refund'] ?? 0);
+            $why = '';
+            $whyHi = '';
+            if ($res && $has('why', 'kyu', 'kyun', 'kyon', 'क्यों', 'kaise', 'how much', 'kitna', 'कितना', 'breakup', 'hisab', 'हिसाब')) {
+                $paid = (float) ($res['taxes_paid'] ?? 0);
+                $tax = (float) ($res['net_tax_liability'] ?? 0);
+                $int = (float) ($res['interest'] ?? 0);
+                $fee = (float) ($res['fee_234f'] ?? 0);
+                $extra = $int + $fee;
+                $why = 'Here is the working: taxes already paid (TDS / TCS / advance tax) ' . $inr($paid) . ' − your final tax ' . $inr($tax)
+                    . ($extra > 0 ? ' − interest & late fee ' . $inr($extra) : '') . ' = ' . ($r > 0 ? 'refund ' . $inr($r) : 'payable ' . $inr($res['payable'] ?? 0))
+                    . '. You get money back because more tax was deducted during the year than you actually owe.';
+                $whyHi = 'हिसाब: पहले से कटा/भरा टैक्स (TDS / TCS / एडवांस टैक्स) ' . $inr($paid) . ' − आपका असली टैक्स ' . $inr($tax)
+                    . ($extra > 0 ? ' − ब्याज व लेट फीस ' . $inr($extra) : '') . ' = ' . ($r > 0 ? 'रिफंड ' . $inr($r) : 'देय ' . $inr($res['payable'] ?? 0))
+                    . '। साल भर में जितना टैक्स बनता था उससे ज़्यादा कट गया, इसलिए बाकी पैसा वापस मिलता है।';
+                if ($r <= 0) {
+                    $why = 'Here is the working: taxes already paid ' . $inr($paid) . ' − your final tax ' . $inr($tax) . ($extra > 0 ? ' − interest & late fee ' . $inr($extra) : '') . ' → no refund; ' . $inr($res['payable'] ?? 0) . ' is still payable.';
+                    $whyHi = 'हिसाब: पहले से भरा टैक्स ' . $inr($paid) . ' − आपका असली टैक्स ' . $inr($tax) . ($extra > 0 ? ' − ब्याज व लेट फीस ' . $inr($extra) : '') . ' → रिफंड नहीं; ' . $inr($res['payable'] ?? 0) . ' अभी देना बाकी है।';
+                }
+            }
 
-            return ['en' => ($r > 0 ? 'Your estimated refund is ' . $inr($r) . '. ' : '') . 'Refunds are usually credited within 2–5 weeks after you e-verify the return, directly to your pre-validated bank account. Track it on incometax.gov.in → Refund status.',
-                'hi' => ($r > 0 ? 'आपका अनुमानित रिफंड ' . $inr($r) . ' है। ' : '') . 'रिटर्न ई-वेरिफ़ाई करने के 2–5 हफ़्तों में रिफंड सीधे आपके प्री-वैलिडेटेड बैंक खाते में आता है। incometax.gov.in → Refund status पर ट्रैक करें।'];
+            return ['en' => ($r > 0 ? 'Your estimated refund is ' . $inr($r) . '. ' : '') . ($why !== '' ? $why . ' ' : '') . 'Refunds are usually credited within 2–5 weeks after you e-verify the return, directly to your pre-validated bank account. Track it on incometax.gov.in → Refund status.',
+                'hi' => ($r > 0 ? 'आपका अनुमानित रिफंड ' . $inr($r) . ' है। ' : '') . ($whyHi !== '' ? $whyHi . ' ' : '') . 'रिटर्न ई-वेरिफ़ाई करने के 2–5 हफ़्तों में रिफंड सीधे आपके प्री-वैलिडेटेड बैंक खाते में आता है। incometax.gov.in → Refund status पर ट्रैक करें।'];
         }
         if ($has('save', 'bacha', 'बचा', 'kam tax', 'कम टैक्स')) {
             $u = $ctx['unused'] ?? [];

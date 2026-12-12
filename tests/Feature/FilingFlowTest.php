@@ -50,5 +50,17 @@ class FilingFlowTest extends TestCase
         $this->getJson("/api/v1/filings/$id/export/json", $h)->assertOk()->assertJsonCount(2, 'data.itr_json.ITR.ITR1.TDSonSalaries.TDSonSalary');
         $this->postJson("/api/v1/filings/$id/chat", ['message' => 'Which regime is better for me?', 'step' => 'tax'], $h)->assertOk()->assertJsonStructure(['data' => ['reply' => ['en', 'hi'], 'text']]);
         $this->postJson("/api/v1/filings/$id/efile", [], $h)->assertStatus(423);
+
+        // reading the return does not undo validation …
+        $this->getJson("/api/v1/filings/$id", $h)->assertOk()->assertJsonPath('data.current_step', 7);
+        $this->assertContains(6, $this->getJson("/api/v1/filings/$id", $h)->json('data.completed_steps'));
+        // … but changing the figures re-opens validation and summary
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'bank', 'data' => ['savings' => 5000]], $h)->assertOk();
+        $f = $this->getJson("/api/v1/filings/$id", $h)->assertOk()->json('data');
+        $this->assertNotContains(6, $f['completed_steps']);
+        $this->assertNotContains(7, $f['completed_steps']);
+        $this->assertSame(6, $f['current_step']);
+        $this->postJson("/api/v1/filings/$id/steps/6/complete", [], $h)->assertOk();
+        $this->assertContains(6, $this->getJson("/api/v1/filings/$id", $h)->json('data.completed_steps'));
     }
 }
