@@ -1,0 +1,4 @@
+*
+!private/
+!itr-schemas/
+!.gitignore

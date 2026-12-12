@@ -1,0 +1,54 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class FilingFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_full_flow_with_manually_entered_documents(): void
+    {
+        $reg = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Asha Verma', 'email' => 'asha@example.com', 'mobile' => '9812345678', 'pan' => 'ABCPV1234K',
+            'dob' => '1992-03-15', 'password' => 'secret123', 'password_confirmation' => 'secret123',
+        ])->assertCreated()->json('data');
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+
+        $this->putJson("/api/v1/filings/$id/personal", [
+            'address' => '5 Park Street', 'city' => 'Kolkata', 'state' => 'West Bengal', 'pincode' => '700016',
+            'bank' => ['accountNo' => '123456789012', 'ifsc' => 'SBIN0001234', 'bankName' => 'SBI'],
+        ], $h)->assertOk();
+        $this->putJson("/api/v1/filings/$id/answers", [
+            'salary' => true, 'houseProperty' => 'none', 'capitalGains' => false, 'business' => 'none',
+            'foreignAssets' => false, 'director' => false, 'agri' => false, 'highIncome' => false,
+        ], $h)->assertOk()->assertJsonPath('data.itr.type', 'ITR-1');
+
+        // step 2 is locked until step 1 is complete
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'ais', 'data' => ['salary' => 1450000]], $h)->assertStatus(423);
+        $this->postJson("/api/v1/filings/$id/steps/1/complete", [], $h)->assertOk();
+
+        // two Form 16s (job change) are added up
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'form16', 'data' => ['employer' => 'A Ltd', 'tan' => 'BLRA12345E', 'grossSalary' => 900000, 'tds' => 40000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'form16', 'data' => ['employer' => 'B Ltd', 'tan' => 'MUMB54321F', 'grossSalary' => 550000, 'tds' => 30000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'form26as', 'data' => ['tdsSalary' => 70000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'ais', 'data' => ['salary' => 1450000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/steps/2/complete", [], $h)->assertOk();
+
+        $this->getJson("/api/v1/filings/$id/income", $h)->assertOk()
+            ->assertJsonPath('data.income.salary.gross', 1450000)
+            ->assertJsonCount(2, 'data.income.salary.employers');
+
+        foreach ([3, 4, 5, 6] as $s) {
+            $this->postJson("/api/v1/filings/$id/steps/$s/complete", [], $h)->assertOk();
+        }
+        $this->getJson("/api/v1/filings/$id/tax", $h)->assertOk()->assertJsonStructure(['data' => ['best', 'new', 'old']]);
+        $this->getJson("/api/v1/filings/$id/summary", $h)->assertOk()->assertJsonPath('data.can_export', true);
+        $this->getJson("/api/v1/filings/$id/export/json", $h)->assertOk()->assertJsonCount(2, 'data.itr_json.ITR.ITR1.TDSonSalaries.TDSonSalary');
+        $this->postJson("/api/v1/filings/$id/chat", ['message' => 'Which regime is better for me?', 'step' => 'tax'], $h)->assertOk()->assertJsonStructure(['data' => ['reply' => ['en', 'hi'], 'text']]);
+        $this->postJson("/api/v1/filings/$id/efile", [], $h)->assertStatus(423);
+    }
+}
