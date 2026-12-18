@@ -7,6 +7,7 @@ return [
 
     'allowed_origins' => [
         'https://taxsaathi-sooty.vercel.app',
+        'https://taxsaathi-sigma.vercel.app/'
     ],
 
     'allowed_origins_patterns' => [],
