@@ -50,4 +50,20 @@ class Document extends Model
     {
         return $this->confirmed_data ?? $this->extracted_data ?? [];
     }
+
+    /** Error message in both languages (a rejected document stores {"en","hi"} as JSON; older errors are plain text). */
+    public function errorBi(): ?array
+    {
+        if ($this->error === null || $this->error === '') {
+            return null;
+        }
+        $j = json_decode((string) $this->error, true);
+
+        return is_array($j) && isset($j['en']) ? ['en' => (string) $j['en'], 'hi' => (string) ($j['hi'] ?? $j['en'])] : ['en' => (string) $this->error, 'hi' => (string) $this->error];
+    }
+
+    public function errorText(string $lang = 'en'): ?string
+    {
+        return $this->errorBi()[$lang] ?? null;
+    }
 }

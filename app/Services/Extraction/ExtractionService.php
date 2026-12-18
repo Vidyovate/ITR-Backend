@@ -59,6 +59,35 @@ class ExtractionService
                 $warnings[] = 'No values could be read automatically. Please type them in, or set EXTRACTION_USE_LLM=true with a free AI model.';
             }
 
+            // is it the taxpayer's own document, and for the year being filed?
+            $filing = $doc->filing;
+            $p = (array) ($filing->personal ?? []);
+            $own = DocumentOwnershipCheck::check(
+                $doc->type,
+                $text['text'],
+                (string) (($p['pan'] ?? '') ?: ($filing->user?->pan ?? '')),
+                (string) (($p['name'] ?? '') ?: ($filing->user?->name ?? '')),
+                (int) $filing->tax_year,
+                $data
+            );
+            if (!$own['ok']) {
+                // another person's / another year's document: keep nothing from it
+                $disk->delete($doc->path);
+                $doc->update([
+                    'status' => 'failed',
+                    'error' => json_encode($own['error'], JSON_UNESCAPED_UNICODE),
+                    'path' => null,
+                    'extracted_data' => null,
+                    'raw_text' => null,
+                    'warnings' => [],
+                    'extraction_engine' => $engine,
+                ]);
+                $filing->log('document_rejected', ['type' => $doc->type, 'document_id' => $doc->id, 'reason' => $own['error']['en']]);
+
+                return $doc->fresh();
+            }
+            $warnings = array_merge($warnings, $own['warnings']);
+
             $doc->update([
                 'status' => 'extracted',
                 'extracted_data' => $data,
@@ -68,6 +97,11 @@ class ExtractionService
                 'raw_text' => mb_substr($text['text'], 0, 200000),
                 'password_protected' => $text['password_protected'],
             ]);
+
+            // single-file types (26AS, AIS, TIS, books): the new file replaces the old one only once it has been read successfully
+            if (!DocumentCatalog::multiple($doc->type)) {
+                $filing->documents()->where('type', $doc->type)->where('id', '!=', $doc->id)->get()->each->delete();
+            }
         } catch (Throwable $e) {
             Log::warning('Document extraction failed', ['document' => $doc->id, 'error' => $e->getMessage()]);
             $doc->update(['status' => 'failed', 'error' => $e->getMessage()]);

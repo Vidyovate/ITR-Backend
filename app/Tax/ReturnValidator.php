@@ -21,6 +21,9 @@ class ReturnValidator
     {
     }
 
+    /** Informational warnings the user cannot change from any step (late-filing interest, filing window): no "Fix" button. */
+    private const NO_FIX = ['interest', 'window'];
+
     private function add(string $id, string $status, string $step, array $title, array $detail, ?array $why = null, ?string $field = null): void
     {
         $this->C[] = [
@@ -32,7 +35,7 @@ class ReturnValidator
             'title' => $title,
             'detail' => $detail,
             'why' => $why,
-            'fix' => $status === 'pass' ? null : ['step' => self::STEPS[$step] ?? 6, 'step_key' => $step, 'field' => $field],
+            'fix' => $status === 'pass' || in_array($id, self::NO_FIX, true) ? null : ['step' => self::STEPS[$step] ?? 6, 'step_key' => $step, 'field' => $field],
         ];
     }
 

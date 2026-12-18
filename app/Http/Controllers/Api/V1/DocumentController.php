@@ -84,9 +84,6 @@ class DocumentController extends Controller
         if (!$multiple && count($files) > 1) {
             return $this->fail(Bi::t('Only one file can be uploaded for this document.', 'इस दस्तावेज़ के लिए केवल एक फ़ाइल अपलोड हो सकती है।'), 422);
         }
-        if (!$multiple) {
-            $filing->documents()->where('type', $v['type'])->get()->each->delete();   // replace the old one
-        }
         $out = [];
         foreach ($files as $file) {
             $path = $file->store($cfg['dir'] . '/' . $filing->id, $cfg['disk']);
@@ -111,7 +108,7 @@ class DocumentController extends Controller
             'documents' => DocumentResource::collection(collect($out)),
             'hints' => $this->hints($filing->fresh()),
         ], $failed->isNotEmpty()
-            ? Bi::t($failed->count() . ' file(s) could not be read: ' . $failed->first()->error, $failed->count() . ' फ़ाइल पढ़ी नहीं जा सकी: ' . $failed->first()->error)
+            ? Bi::t($failed->count() . ' file(s) could not be used: ' . $failed->first()->errorText('en'), $failed->count() . ' फ़ाइल इस्तेमाल नहीं हो सकी: ' . $failed->first()->errorText('hi'))
             : Bi::t(count($out) . ' file(s) uploaded. Please review the extracted figures and confirm.', count($out) . ' फ़ाइल अपलोड हुई। निकाले गए आंकड़े जाँचकर कन्फ़र्म करें।'), 201);
     }
 
