@@ -43,8 +43,8 @@ class PersonalController extends Controller
             $request->merge(['bank' => $bank]);
         }
         $v = $request->validate([
-            'name' => ['sometimes', 'string', 'max:125'],
-            'fatherName' => ['sometimes', 'nullable', 'string', 'max:125'],
+            'name' => ['sometimes', 'string', 'min:2', 'max:125', 'regex:/^[\pL .\'-]+$/u'],
+            'fatherName' => ['sometimes', 'nullable', 'string', 'max:125', 'regex:/^[\pL .\'-]*$/u'],
             'pan' => ['sometimes', 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/'],
             'aadhaar' => ['sometimes', 'nullable', 'regex:/^[2-9][0-9]{11}$/'],
             'dob' => ['sometimes', 'date', 'before:today'],
@@ -66,10 +66,17 @@ class PersonalController extends Controller
             'bank.accountType' => ['sometimes', Rule::in(['SB', 'CA', 'CC', 'OD', 'NRO', 'OTH'])],
         ], [
             'pan.regex' => 'PAN must look like ABCPE1234F.',
+            'name.regex' => 'Name can contain only letters, spaces, dots and hyphens.',
+            'fatherName.regex' => 'Name can contain only letters, spaces, dots and hyphens.',
             'bank.ifsc.regex' => 'IFSC must be 11 characters like SBIN0001234.',
             'bank.accountNo.regex' => 'Account number must be 9–18 digits.',
             'pincode.regex' => 'PIN code must be 6 digits.',
         ]);
+        // the return can only be for the account holder's own PAN (documents are checked against it)
+        $accountPan = strtoupper((string) $request->user()->pan);
+        if (isset($v['pan']) && $accountPan !== '' && $v['pan'] !== $accountPan) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['pan' => ['PAN must be the PAN of your account (' . $accountPan . '). You can only file your own return.']]);
+        }
         $p = $filing->personal ?? [];
         if (isset($v['bank'])) {
             $v['bank'] = array_merge($p['bank'] ?? [], $v['bank']);

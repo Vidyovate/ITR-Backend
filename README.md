@@ -132,7 +132,23 @@ app/Http/Controllers/Api/V1 Thin controllers (one per step)
 2. Have a CA check `config/tax_rules.php` and `docs/TAX_LOGIC.md` every year.
 3. Use `QUEUE_CONNECTION=database` with `php artisan queue:work`, so extraction runs in the background.
 4. Hindi PDF: dompdf cannot render Devanagari properly. Keep the PDF in English, or print the summary JSON from the front end.
-5. Use HTTPS and encrypted storage for documents (they contain PAN and financial data). Add a data-retention policy.
+5. Use HTTPS. Personal details, income, deductions, document data and the uploaded files are encrypted with `APP_KEY` —
+   **back up `APP_KEY` and never change it** on a server that has data. Add a data-retention policy (DPDP Act 2023).
+6. Security settings (`.env`): `APP_ENV=production`, `APP_DEBUG=false`, SMTP mail for OTP codes, `FRONTEND_URLS`,
+   `TRUSTED_PROXIES`, optional `VIRUS_SCAN=clamdscan` (ClamAV). Run `php artisan migrate` after pulling.
+
+### Security in place
+| Area | What is done |
+|---|---|
+| Login | Sanctum bearer tokens (stored hashed, expire after `SANCTUM_TOKEN_EXPIRATION`), bcrypt passwords (8+ chars, letters + numbers) |
+| Email OTP | New accounts confirm their email with a 6-digit code; forgot-password by code. Codes are hashed, valid 10 min, 5 tries, resend after 60 s |
+| Brute force | Per-IP limits (auth 10/min, code emails 3/min + 10/hour per email, uploads 30/min, API 120/min); account lock after 5 wrong passwords for 15 min; same response time for unknown accounts |
+| Sessions | Password change logs out other devices; reset / "log out everywhere" logs out all; frontend logs out after 30 min idle |
+| Data isolation | Every filing / document endpoint checks ownership (404 for others); the return PAN must be the account PAN; uploaded documents must belong to that PAN and the filing year |
+| Encryption at rest | `filings.personal/income/deductions`, `documents.extracted_data/confirmed_data/raw_text` and uploaded files (APP_KEY, AES-256) |
+| Uploads | Allowed types + size limit, optional ClamAV virus scan (fail closed), private storage, decrypted temp copies deleted after reading |
+| HTTP | Security headers (nosniff, DENY framing, no-referrer, HSTS on HTTPS, no-store on API), strict CORS from `FRONTEND_URLS` |
+| Audit | `login_events`: every login, failure, lock, OTP, password change (users see their last 20 in the app) |
 
 ---
 

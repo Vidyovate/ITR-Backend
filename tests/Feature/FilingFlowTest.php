@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mail\OtpMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class FilingFlowTest extends TestCase
@@ -11,10 +13,23 @@ class FilingFlowTest extends TestCase
 
     public function test_full_flow_with_manually_entered_documents(): void
     {
-        $reg = $this->postJson('/api/v1/auth/register', [
+        Mail::fake();
+        $this->postJson('/api/v1/auth/register', [
             'name' => 'Asha Verma', 'email' => 'asha@example.com', 'mobile' => '9812345678', 'pan' => 'ABCPV1234K',
             'dob' => '1992-03-15', 'password' => 'secret123', 'password_confirmation' => 'secret123',
-        ])->assertCreated()->json('data');
+        ])->assertCreated()->assertJsonPath('data.needs_verification', true)->assertJsonMissingPath('data.token');
+
+        // cannot log in before the emailed code is confirmed
+        $this->postJson('/api/v1/auth/login', ['login' => 'asha@example.com', 'password' => 'secret123'])
+            ->assertStatus(403)->assertJsonPath('code', 'email_unverified');
+        $code = null;
+        Mail::assertSent(OtpMail::class, function (OtpMail $m) use (&$code) {
+            $code = $m->code;
+
+            return $m->purpose === 'verify';
+        });
+        $this->postJson('/api/v1/auth/verify-email', ['email' => 'asha@example.com', 'otp' => $code === '000000' ? '111111' : '000000'])->assertStatus(422);
+        $reg = $this->postJson('/api/v1/auth/verify-email', ['email' => 'asha@example.com', 'otp' => $code])->assertOk()->json('data');
         $h = ['Authorization' => 'Bearer ' . $reg['token']];
         $id = $reg['filing_id'];
 

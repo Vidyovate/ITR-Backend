@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Middleware\ForceJsonResponse;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -20,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->append(SecurityHeaders::class);
         $middleware->api(prepend: [ForceJsonResponse::class, SetLocale::class]);
         $middleware->alias(['locale' => SetLocale::class]);
         $middleware->throttleApi('120,1');
@@ -46,6 +49,16 @@ return Application::configure(basePath: dirname(__DIR__))
                 $model = $e->getPrevious() instanceof ModelNotFoundException ? class_basename($e->getPrevious()->getModel()) : null;
 
                 return response()->json(['success' => false, 'message' => ['en' => ($model ? "$model not found." : ($e->getMessage() ?: 'Not found.')), 'hi' => 'नहीं मिला।']], 404);
+            }
+        });
+        $exceptions->render(function (ThrottleRequestsException $e, Request $r) use ($isApi) {
+            if ($isApi($r)) {
+                $sec = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+
+                return response()->json(['success' => false, 'code' => 'too_many_requests', 'retry_after' => $sec, 'message' => [
+                    'en' => "Too many requests. Please wait $sec seconds and try again.",
+                    'hi' => "बहुत ज़्यादा अनुरोध। कृपया $sec सेकंड रुककर फिर कोशिश करें।",
+                ]], 429, $e->getHeaders());
             }
         });
         $exceptions->render(function (HttpExceptionInterface $e, Request $r) use ($isApi) {

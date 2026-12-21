@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Services\Ai\LlmClient;
 use App\Tax\Documents\DocumentCatalog;
 use Illuminate\Support\Facades\Log;
+use App\Support\SecureFiles;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -29,10 +30,10 @@ class ExtractionService
 
         try {
             $disk = Storage::disk($cfg['disk']);
-            $path = $disk->path($doc->path);
             $ext = strtolower(pathinfo($doc->original_name ?: $doc->path, PATHINFO_EXTENSION));
 
-            $text = (new TextExtractor($cfg))->extract($path, $ext, $this->passwords($doc, $password));
+            // files are stored encrypted: the tools read a temporary plain copy that is deleted straight after
+            $text = SecureFiles::withPlainCopy($doc->path, fn (string $path) => (new TextExtractor($cfg))->extract($path, $ext, $this->passwords($doc, $password)));
             $parsed = (new RuleParser())->parse($doc->type, $text['text'], $text['json']);
             $engine = $text['engine'] . '+rules';
             $warnings = $text['warnings'];
@@ -65,7 +66,7 @@ class ExtractionService
             $own = DocumentOwnershipCheck::check(
                 $doc->type,
                 $text['text'],
-                (string) (($p['pan'] ?? '') ?: ($filing->user?->pan ?? '')),
+                (string) (($filing->user?->pan ?? '') ?: ($p['pan'] ?? '')),      // the account PAN cannot be edited once documents exist
                 (string) (($p['name'] ?? '') ?: ($filing->user?->name ?? '')),
                 (int) $filing->tax_year,
                 $data

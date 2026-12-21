@@ -30,6 +30,24 @@ return [
         'dir' => 'documents',
     ],
 
+    'security' => [
+        // a new account must confirm its email with a one-time code before it can log in
+        'require_email_verification' => (bool) env('REQUIRE_EMAIL_VERIFICATION', true),
+        'otp_length' => 6,
+        'otp_ttl_minutes' => (int) env('OTP_TTL_MINUTES', 10),
+        'otp_max_attempts' => 5,                     // wrong codes before the code is cancelled
+        'otp_resend_seconds' => 60,                  // wait before a new code can be sent
+        'login_max_attempts' => (int) env('LOGIN_MAX_ATTEMPTS', 5),
+        'login_lock_minutes' => (int) env('LOGIN_LOCK_MINUTES', 15),
+        // uploaded files are stored encrypted with APP_KEY (never lose / change APP_KEY in production)
+        'encrypt_files' => (bool) env('ENCRYPT_FILES', true),
+        // virus scan of uploads: off | clamdscan | clamscan  (needs ClamAV installed on the server)
+        'virus_scan' => env('VIRUS_SCAN', 'off'),
+        'virus_scan_binary' => env('VIRUS_SCAN_BINARY'),
+        // proxy / load-balancer IPs whose X-Forwarded-* headers are trusted ("*" only if the app is reachable solely through it)
+        'trusted_proxies' => env('TRUSTED_PROXIES', '127.0.0.1'),
+    ],
+
     'itr' => [
         'software_id' => env('ITR_SOFTWARE_ID', 'SW00000000'),
         'schema_dir' => storage_path('app/itr-schemas'),

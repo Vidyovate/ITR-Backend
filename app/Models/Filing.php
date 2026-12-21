@@ -29,10 +29,10 @@ class Filing extends Model
             'current_step' => 'integer',
             'health_score' => 'integer',
             'completed_steps' => 'array',
-            'personal' => 'array',
+            'personal' => 'encrypted:array',      // encrypted at rest (APP_KEY)
             'answers' => 'array',
-            'income' => 'array',
-            'deductions' => 'array',
+            'income' => 'encrypted:array',
+            'deductions' => 'encrypted:array',
             'field_sources' => 'array',
             'computation' => 'array',
             'validation' => 'array',

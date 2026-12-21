@@ -18,8 +18,9 @@ class Document extends Model
     protected function casts(): array
     {
         return [
-            'extracted_data' => 'array',
-            'confirmed_data' => 'array',
+            'extracted_data' => 'encrypted:array',   // encrypted at rest (APP_KEY)
+            'confirmed_data' => 'encrypted:array',
+            'raw_text' => 'encrypted',
             'warnings' => 'array',
             'password_protected' => 'boolean',
             'confidence' => 'float',

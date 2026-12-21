@@ -12,11 +12,16 @@ Every response: `{ success, message?: {en,hi}, data }`. Errors: 401 (login), 404
 | GET | `/api/v1/meta` | Meta (questions, documents, years) |
 | GET | `/api/v1/tax-years` | Tax years |
 | POST | `/api/v1/quick-estimate` | Quick estimate (no login) |
-| POST | `/api/v1/auth/register` | Register — Creates the user AND a filing for the default tax year. Saves token + filing_id automatically. |
-| POST | `/api/v1/auth/login` | Login — login = email, mobile or PAN. Saves the token. |
+| POST | `/api/v1/auth/register` | Register — creates the user and a filing, and emails a 6-digit code. Returns `needs_verification: true` (no token yet). |
+| POST | `/api/v1/auth/verify-email` | `{email, otp}` → confirms the email and returns the token + filing_id. |
+| POST | `/api/v1/auth/resend-code` | `{email, purpose: verify\|reset}` → sends a new code (once a minute; same answer for unknown emails). |
+| POST | `/api/v1/auth/login` | Login — login = email, mobile or PAN. 403 `code: email_unverified` (a code is emailed) · 429 `code: locked` after 5 wrong passwords (15 min). |
+| POST | `/api/v1/auth/forgot-password` | `{email}` → emails a reset code. |
+| POST | `/api/v1/auth/reset-password` | `{email, otp, password, password_confirmation}` → new password; every device is logged out. |
+| GET | `/api/v1/auth/logins` | Last 20 sign-in events of the account (IP, device, time). |
 | GET | `/api/v1/auth/me` | Me |
 | PUT | `/api/v1/auth/me` | Update profile |
-| PUT | `/api/v1/auth/password` | Change password |
+| PUT | `/api/v1/auth/password` | Change password (all other devices are logged out) |
 | POST | `/api/v1/auth/logout` | Logout |
 
 **Quick estimate (no login)** body:

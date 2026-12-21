@@ -17,6 +17,7 @@ class UserResource extends JsonResource
             'pan' => $this->pan,
             'dob' => $this->dob?->format('Y-m-d'),
             'preferred_language' => $this->preferred_language,
+            'email_verified' => $this->email_verified_at !== null,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

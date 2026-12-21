@@ -28,6 +28,13 @@ Route::prefix('v1')->group(function () {
     Route::middleware('throttle:auth')->prefix('auth')->group(function () {
         Route::post('register', [AuthController::class, 'register']);
         Route::post('login', [AuthController::class, 'login']);
+        Route::post('verify-email', [AuthController::class, 'verifyEmail']);
+        Route::post('reset-password', [AuthController::class, 'resetPassword']);
+    });
+    // emails a code: stricter limits (per IP and per email address)
+    Route::middleware(['throttle:auth', 'throttle:otp'])->prefix('auth')->group(function () {
+        Route::post('resend-code', [AuthController::class, 'resendCode']);
+        Route::post('forgot-password', [AuthController::class, 'forgotPassword']);
     });
 
     // ---------- Authenticated ----------
@@ -39,6 +46,7 @@ Route::prefix('v1')->group(function () {
             Route::put('password', [AuthController::class, 'password']);
             Route::post('logout', [AuthController::class, 'logout']);
             Route::post('logout-all', [AuthController::class, 'logoutAll']);
+            Route::get('logins', [AuthController::class, 'logins']);
         });
         Route::get('dashboard', [FilingController::class, 'home']);
 

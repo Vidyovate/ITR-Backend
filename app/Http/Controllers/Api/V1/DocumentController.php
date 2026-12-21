@@ -9,7 +9,9 @@ use App\Models\Document;
 use App\Models\Filing;
 use App\Services\Extraction\ExtractionService;
 use App\Services\FilingService;
+use App\Services\Security\VirusScanner;
 use App\Support\Bi;
+use App\Support\SecureFiles;
 use App\Tax\Documents\DocumentCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -84,9 +86,19 @@ class DocumentController extends Controller
         if (!$multiple && count($files) > 1) {
             return $this->fail(Bi::t('Only one file can be uploaded for this document.', 'इस दस्तावेज़ के लिए केवल एक फ़ाइल अपलोड हो सकती है।'), 422);
         }
+        // virus scan first (VIRUS_SCAN=clamdscan|clamscan) — nothing is stored if any file fails
+        foreach ($files as $file) {
+            $scan = VirusScanner::scan($file->getRealPath());
+            if (!$scan['ok']) {
+                return $scan['reason'] === 'infected'
+                    ? $this->fail(Bi::t('"' . $file->getClientOriginalName() . '" looks unsafe (virus found) and was not uploaded.', '"' . $file->getClientOriginalName() . '" असुरक्षित लगती है (वायरस मिला), इसलिए अपलोड नहीं हुई।'), 422)
+                    : $this->fail(Bi::t('Files cannot be checked for viruses right now. Please try again in a few minutes.', 'अभी फ़ाइलों की वायरस जाँच नहीं हो पा रही। कृपया कुछ मिनट बाद फिर कोशिश करें।'), 503);
+            }
+        }
+
         $out = [];
         foreach ($files as $file) {
-            $path = $file->store($cfg['dir'] . '/' . $filing->id, $cfg['disk']);
+            $path = SecureFiles::store($file, $cfg['dir'] . '/' . $filing->id);
             $doc = $filing->documents()->create([
                 'user_id' => $request->user()->id,
                 'type' => $v['type'],
@@ -187,8 +199,11 @@ class DocumentController extends Controller
         $this->ownDoc($request, $document);
         $path = $document->getRawOriginal('path');
         abort_unless($path && Storage::disk(config('taxsaathi.extraction.disk'))->exists($path), 404, 'File not found.');
+        $name = $document->original_name ?: basename($path);
 
-        return Storage::disk(config('taxsaathi.extraction.disk'))->download($path, $document->original_name ?: basename($path));
+        return response()->streamDownload(function () use ($path) {
+            echo SecureFiles::read($path);
+        }, $name, ['Content-Type' => $document->mime ?: 'application/octet-stream', 'Cache-Control' => 'no-store']);
     }
 
     public function destroy(Request $request, Document $document)
