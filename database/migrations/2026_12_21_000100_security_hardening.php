@@ -31,8 +31,8 @@ return new class extends Migration
             $t->string('purpose', 20);                       // verify | reset
             $t->string('code_hash');
             $t->unsignedTinyInteger('attempts')->default(0);
-            $t->timestamp('expires_at');
-            $t->timestamp('last_sent_at');
+            $t->dateTime('expires_at');
+            $t->dateTime('last_sent_at');
             $t->timestamps();
             $t->unique(['email', 'purpose']);
         });
