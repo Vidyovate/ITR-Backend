@@ -14,7 +14,7 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'mobile', 'pan', 'dob', 'preferred_language', 'password', 'last_login_at'];
+    protected $fillable = ['name', 'email', 'mobile', 'pan', 'entity_type', 'registration_no', 'dob', 'preferred_language', 'password', 'last_login_at'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -26,6 +26,12 @@ class User extends Authenticatable
             'dob' => 'date:Y-m-d',
             'password' => 'hashed',
         ];
+    }
+
+    /** individual | company | firm (from the 4th letter of the PAN) */
+    public function kind(): string
+    {
+        return in_array($this->entity_type, ['company', 'firm'], true) ? $this->entity_type : 'individual';
     }
 
     public function filings(): HasMany

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChatController;
+use App\Http\Controllers\Api\V1\CorporateController;
 use App\Http\Controllers\Api\V1\DeductionController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\FilingController;
@@ -59,6 +60,11 @@ Route::prefix('v1')->group(function () {
             Route::get('dashboard', [FilingController::class, 'dashboard']);
             Route::get('activity', [FilingController::class, 'activity']);
             Route::post('steps/{step}/complete', [FilingController::class, 'completeStep'])->whereNumber('step');
+
+            // Company (ITR-6) / firm & LLP (ITR-5) returns — all sections
+            Route::get('business', [CorporateController::class, 'show']);
+            Route::get('business/tax', [CorporateController::class, 'tax']);
+            Route::put('business/{section}', [CorporateController::class, 'update'])->whereAlpha('section');
 
             // Step 1 — personal details & ITR form
             Route::get('personal', [PersonalController::class, 'show']);

@@ -17,7 +17,7 @@ class Filing extends Model
     public const STEPS = [1 => 'personal', 2 => 'documents', 3 => 'income', 4 => 'deductions', 5 => 'tax', 6 => 'validation', 7 => 'summary'];
 
     protected $fillable = [
-        'user_id', 'tax_year', 'itr_form', 'regime_choice', 'status', 'current_step', 'completed_steps',
+        'user_id', 'kind', 'business', 'tax_year', 'itr_form', 'regime_choice', 'status', 'current_step', 'completed_steps',
         'personal', 'answers', 'income', 'deductions', 'field_sources', 'computation', 'validation',
         'health_score', 'planned_filing_date', 'acknowledgement_no', 'filed_at',
     ];
@@ -33,12 +33,39 @@ class Filing extends Model
             'answers' => 'array',
             'income' => 'encrypted:array',
             'deductions' => 'encrypted:array',
+            'business' => 'encrypted:array',      // company / firm return data
             'field_sources' => 'array',
             'computation' => 'array',
             'validation' => 'array',
             'planned_filing_date' => 'date:Y-m-d',
             'filed_at' => 'datetime',
         ];
+    }
+
+    public function isCorporate(): bool
+    {
+        return in_array($this->kind, ['company', 'firm'], true);
+    }
+
+    /** Step list for this kind of return (individual 7 steps, company / firm 8). */
+    public function steps(): array
+    {
+        return $this->isCorporate() ? \App\Tax\Corporate\CorporateDefaults::STEPS : self::STEPS;
+    }
+
+    public function lastStep(): int
+    {
+        return max(array_keys($this->steps()));
+    }
+
+    /** What the document checklist needs to know. */
+    public function docAnswers(): array
+    {
+        if (!$this->isCorporate()) {
+            return $this->answers ?? [];
+        }
+
+        return ['_kind' => $this->kind, 'audit' => !empty($this->business['profile']['audit']['liable'])];
     }
 
     public function user(): BelongsTo
@@ -112,9 +139,9 @@ class Filing extends Model
     }
 
     /** Plain array for the tax engine (App\Tax). */
-    public function engineData(): array
+    /** Documents combined by type (e.g. two Form 16s, 12 salary slips). */
+    public function aggregatedDocs(): array
     {
-        // all files of a type are combined (e.g. two Form 16s, 12 salary slips)
         $byType = [];
         foreach ($this->documents()->orderBy('id')->get() as $d) {
             $byType[$d->type][] = ['id' => $d->id, 'status' => $d->status, 'data' => $d->confirmed_data ?? $d->extracted_data ?? []];
@@ -124,6 +151,22 @@ class Filing extends Model
             if ($agg = DocumentCatalog::aggregate($type, $list)) {
                 $docs[$type] = $agg;
             }
+        }
+
+        return $docs;
+    }
+
+    public function engineData(): array
+    {
+        $docs = $this->aggregatedDocs();
+        if ($this->isCorporate()) {
+            return [
+                'tax_year' => (int) $this->tax_year,
+                'kind' => $this->kind,
+                'business' => $this->business ?? [],
+                'docs' => $docs,
+                'filing_date' => $this->planned_filing_date?->format('Y-m-d'),
+            ];
         }
         $income = $this->income ?? self::emptyIncome();
         if (($this->answers['business'] ?? 'none') !== 'none' && empty($income['business'])) {
@@ -147,7 +190,7 @@ class Filing extends Model
     {
         $done = collect($this->completed_steps ?? [])->push($step)->unique()->sort()->values()->all();
         $this->completed_steps = $done;
-        $this->current_step = max((int) $this->current_step, min(7, $step + 1));
+        $this->current_step = max((int) $this->current_step, min($this->lastStep(), $step + 1));
         if ($this->status === 'draft') {
             $this->status = 'in_progress';
         }

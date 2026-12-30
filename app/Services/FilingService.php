@@ -22,7 +22,13 @@ class FilingService
         private TaxCalculator $calc,
         private ItrFormSelector $selector,
         private ReturnValidator $validator,
+        private CorporateService $corp,
     ) {
+    }
+
+    public function corporate(): CorporateService
+    {
+        return $this->corp;
     }
 
     public function calc(): TaxCalculator
@@ -39,6 +45,16 @@ class FilingService
         }
         if (!$filing->exists) {
             $filing->fill(Filing::defaultsFor($user, $taxYear));
+            $kind = $user->kind();
+            if ($kind !== 'individual') {
+                // companies / firms: own data block, no personal answers
+                $filing->kind = $kind;
+                $filing->business = \App\Tax\Corporate\CorporateDefaults::empty($kind, [
+                    'name' => $user->name, 'pan' => $user->pan, 'dob' => $user->dob?->format('Y-m-d'),
+                    'email' => $user->email, 'mobile' => $user->mobile, 'cin' => $user->registration_no,
+                ]);
+                $filing->itr_form = \App\Tax\Corporate\CorporateDefaults::itrForm($kind);
+            }
             $filing->save();
             $filing->log('created');
         }
@@ -49,6 +65,9 @@ class FilingService
     /** Recompute ITR form, both regimes and validation; cache them on the filing. */
     public function refresh(Filing $filing): Filing
     {
+        if ($filing->isCorporate()) {
+            return $this->corp->refresh($filing);
+        }
         $f = $filing->engineData();
         $itr = $this->selector->select($f, $this->hasData($f));
         $f['itr_form'] = $itr['type'];
@@ -177,9 +196,10 @@ class FilingService
         }
         if ((int) $filing->current_step < $step) {
             $prev = $step - 1;
+            $name = $filing->steps()[$prev] ?? (string) $prev;
             throw new HttpResponseException(response()->json([
                 'success' => false,
-                'message' => Bi::t("Please complete step $prev (" . Filing::STEPS[$prev] . ') first.', "कृपया पहले चरण $prev (" . Filing::STEPS[$prev] . ') पूरा करें।'),
+                'message' => Bi::t("Please complete step $prev ($name) first.", "कृपया पहले चरण $prev ($name) पूरा करें।"),
                 'current_step' => (int) $filing->current_step,
             ], 423));
         }
@@ -191,6 +211,9 @@ class FilingService
     public function completeStep(Filing $filing, int $step): array
     {
         $this->ensureUnlocked($filing, $step);
+        if ($filing->isCorporate()) {
+            return $this->corp->completeStep($filing, $step);
+        }
         if ($step === 2) {
             $this->autofill($filing, false);   // documents done → fill income & deductions
         }
@@ -222,6 +245,9 @@ class FilingService
 
     public function autofill(Filing $filing, bool $overwrite = false): array
     {
+        if ($filing->isCorporate()) {
+            return $this->corp->autofill($filing);
+        }
         $f = $filing->engineData();
         $auto = Autofill::build($f);
         $income = $filing->income ?? Filing::emptyIncome();
@@ -272,6 +298,9 @@ class FilingService
 
     public function dashboard(Filing $filing): array
     {
+        if ($filing->isCorporate()) {
+            return $this->corp->dashboard($filing);
+        }
         $years = $this->calc->years();
         $info = $years->info((int) $filing->tax_year);
         $comp = $filing->computation ?? [];

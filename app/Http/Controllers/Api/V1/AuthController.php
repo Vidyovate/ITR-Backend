@@ -7,6 +7,7 @@ use App\Http\Resources\UserResource;
 use App\Models\LoginEvent;
 use App\Models\User;
 use App\Services\Auth\OtpService;
+use App\Tax\Corporate\CorporateDefaults;
 use App\Services\FilingService;
 use App\Support\Bi;
 use Illuminate\Http\Request;
@@ -75,18 +76,27 @@ class AuthController extends Controller
     public function register(Request $request)
     {
         $request->merge(['pan' => strtoupper(trim((string) $request->input('pan'))), 'email' => strtolower(trim((string) $request->input('email'))), 'name' => trim((string) $request->input('name'))]);
+        // 4th letter of the PAN: P individual, C company (ITR-6), F firm / LLP (ITR-5)
+        $kind = CorporateDefaults::kindFromPan((string) $request->input('pan')) ?? 'individual';
+        $request->merge(['registration_no' => strtoupper(trim((string) $request->input('registration_no')))]);
         $v = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:125', 'regex:/^[\pL .\'-]+$/u'],
+            'name' => $kind === 'individual'
+                ? ['required', 'string', 'min:2', 'max:125', 'regex:/^[\pL .\'-]+$/u']
+                : ['required', 'string', 'min:2', 'max:125', 'regex:/^[\pL0-9 .,&()\'\/-]+$/u'],
             'email' => ['required', 'email:rfc', 'max:190', 'unique:users,email'],
             'mobile' => ['required', 'regex:/^[6-9][0-9]{9}$/', 'unique:users,mobile'],
-            'pan' => ['required', 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/', 'unique:users,pan'],
+            'pan' => ['required', 'regex:/^[A-Z]{3}[PCF][A-Z][0-9]{4}[A-Z]$/', 'unique:users,pan'],
+            'registration_no' => $kind === 'company'
+                ? ['nullable', 'regex:/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/']
+                : ['nullable', 'regex:/^[A-Z]{3}-[0-9]{4}$/'],
             'dob' => ['required', 'date', 'before:today', 'after:1900-01-01'],
             'password' => ['required', 'confirmed', 'max:128', self::passwordRule()],
             'preferred_language' => ['nullable', Rule::in(['en', 'hi'])],
             'device_name' => ['nullable', 'string', 'max:60'],
         ], [
-            'name.regex' => 'Name can contain only letters, spaces, dots and hyphens.',
-            'pan.regex' => 'PAN must look like ABCPE1234F (4th letter "P" for individuals).',
+            'name.regex' => $kind === 'individual' ? 'Name can contain only letters, spaces, dots and hyphens.' : 'Name can contain letters, numbers, spaces and . , & ( ) \' / -',
+            'pan.regex' => 'PAN must look like ABCPE1234F. The 4th letter must be P (individual), C (company) or F (firm / LLP) — other taxpayer types are not supported yet.',
+            'registration_no.regex' => $kind === 'company' ? 'CIN must be 21 characters, e.g. U72200KA2019PTC123456.' : 'LLPIN must look like AAB-1234.',
             'pan.unique' => 'An account with this PAN already exists. Please log in.',
             'email.unique' => 'An account with this email already exists. Please log in.',
             'mobile.unique' => 'An account with this mobile number already exists. Please log in.',
@@ -94,6 +104,7 @@ class AuthController extends Controller
         ]);
         $user = User::create([
             'name' => $v['name'], 'email' => $v['email'], 'mobile' => $v['mobile'], 'pan' => $v['pan'], 'dob' => $v['dob'],
+            'entity_type' => $kind, 'registration_no' => ($v['registration_no'] ?? '') ?: null,
             'password' => $v['password'], 'preferred_language' => $v['preferred_language'] ?? 'en',
         ]);
         $filing = $this->filings->create($user);
@@ -276,10 +287,11 @@ class AuthController extends Controller
             $request->merge(['email' => strtolower(trim((string) $request->input('email')))]);
         }
         $v = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:125', 'regex:/^[\pL .\'-]+$/u'],
+            'name' => ['sometimes', 'string', 'min:2', 'max:125', $user->kind() === 'individual' ? 'regex:/^[\pL .\'-]+$/u' : 'regex:/^[\pL0-9 .,&()\'\/-]+$/u'],
             'email' => ['sometimes', 'email:rfc', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
             'mobile' => ['sometimes', 'regex:/^[6-9][0-9]{9}$/', Rule::unique('users', 'mobile')->ignore($user->id)],
-            'pan' => ['sometimes', 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/', Rule::unique('users', 'pan')->ignore($user->id)],
+            // the PAN may be corrected, but not to another kind of taxpayer (company ↔ individual)
+            'pan' => ['sometimes', 'regex:/^[A-Z]{3}' . (['company' => 'C', 'firm' => 'F'][$user->kind()] ?? 'P') . '[A-Z][0-9]{4}[A-Z]$/', Rule::unique('users', 'pan')->ignore($user->id)],
             'dob' => ['sometimes', 'date', 'before:today', 'after:1900-01-01'],
             'preferred_language' => ['sometimes', Rule::in(['en', 'hi'])],
         ]);

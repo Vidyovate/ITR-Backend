@@ -65,6 +65,53 @@ class RuleParser
             'capital' => ['/capital\s+account|proprietor.?s?\s+capital|owner.?s?\s+capital/i'], 'loans' => ['/loans?\s+(from|payable)|secured\s+loans|unsecured\s+loans/i'],
             'fixedAssets' => ['/fixed\s+assets|property,\s+plant/i'], 'bankBalance' => ['/balance\s+with\s+bank|bank\s+balance|cash\s+at\s+bank/i'],
         ],
+        'financials' => [
+            'revenue' => ['/revenue\s+from\s+operations|income\s+from\s+operations|sales\s*\(net\)/i'],
+            'otherIncome' => ['/^\s*(ii\.?\s*)?other\s+income/im'],
+            'materials' => ['/cost\s+of\s+materials?\s+consumed/i'],
+            'purchases' => ['/purchases?\s+of\s+stock.in.trade|purchases?\s+of\s+traded\s+goods/i'],
+            'inventoryChange' => ['/changes?\s+in\s+inventor/i'],
+            'employee' => ['/employee\s+benefits?\s+expense|employee\s+cost|salaries\s+and\s+wages/i'],
+            'finance' => ['/finance\s+costs?|interest\s+expense/i'],
+            'depreciation' => ['/depreciation\s+and\s+amorti[sz]ation|depreciation/i'],
+            'otherExpenses' => ['/^\s*(\w{1,3}\.?\s*)?other\s+expenses/im'],
+            'pbt' => ['/profit\s*(\/\s*\(loss\)\s*)?before\s+(exceptional.*?and\s+)?tax/i'],
+            'taxCurrent' => ['/current\s+tax/i'],
+            'taxDeferred' => ['/deferred\s+tax(?!\s+(asset|liabilit))/i'],
+            'pat' => ['/profit\s*(\/\s*\(loss\)\s*)?(for\s+the\s+(year|period)|after\s+tax)/i'],
+            'shareCapital' => ['/share\s+capital|partners.?\s+capital/i'],
+            'reserves' => ['/reserves\s+(and|&)\s+surplus|other\s+equity/i'],
+            'ltBorrowings' => ['/long.term\s+borrowings/i'],
+            'stBorrowings' => ['/short.term\s+borrowings/i'],
+            'tradePayables' => ['/trade\s+payables|sundry\s+creditors/i'],
+            'otherLiabilities' => ['/other\s+current\s+liabilities/i'],
+            'provisions' => ['/short.term\s+provisions|provisions/i'],
+            'ppe' => ['/property,?\s+plant\s+(and|&)\s+equipment|tangible\s+assets/i'],
+            'cwip' => ['/capital\s+work.in.progress/i'],
+            'intangibles' => ['/intangible\s+assets(?!\s+under)/i'],
+            'investments' => ['/non.current\s+investments|investments/i'],
+            'inventories' => ['/^\s*(\w{1,3}\.?\s*)?inventories/im'],
+            'receivables' => ['/trade\s+receivables|sundry\s+debtors/i'],
+            'cash' => ['/cash\s+and\s+(cash\s+equivalents|bank\s+balances)/i'],
+            'loansAdvances' => ['/loans\s+and\s+advances/i'],
+            'otherAssets' => ['/other\s+current\s+assets/i'],
+            'totalAssets' => ['/^\s*total\s*(assets)?\s*[\d,]/im'],
+        ],
+        'taxaudit' => [
+            'turnover' => ['/total\s+turnover|turnover\s*\/\s*gross\s+receipts/i'],
+            'tdsDefaultExpense' => ['/40\s*\(\s*a\s*\)\s*\(\s*ia\s*\)|tax\s+(has\s+)?not\s+(been\s+)?deducted/i'],
+            'cashPaymentsOverLimit' => ['/40A\s*\(\s*3\s*\)/i'],
+            'unpaid43B' => ['/43B/i'],
+            'msmeInterest' => ['/micro,?\s+small\s+and\s+medium|MSMED/i'],
+            'deemed41' => ['/section\s+41/i'],
+            'taxDepreciation' => ['/depreciation\s+allowable|total\s+depreciation/i'],
+        ],
+        'prevreturn' => [
+            'bfBusinessLoss' => ['/business\s+loss.*carried\s+forward|loss\s+to\s+be\s+carried\s+forward/i'],
+            'unabsorbedDepreciation' => ['/unabsorbed\s+depreciation/i'],
+            'matCredit' => ['/(mat|amt)\s+credit|115JAA|115JD/i'],
+            'closingWdv' => ['/written\s+down\s+value\s+on\s+the\s+last\s+day|closing\s+wdv/i'],
+        ],
         'gst' => ['turnover' => ['/total\s+taxable\s+(value|turnover)|aggregate\s+turnover|taxable\s+outward/i']],
         'tis' => ['salary' => ['/salary/i'], 'interest' => ['/interest/i'], 'dividend' => ['/dividend/i'], 'saleOfSecurities' => ['/sale\s+of\s+securities|units\s+of\s+mutual/i']],
     ];
@@ -109,6 +156,16 @@ class RuleParser
                 $data['month'] = ucfirst(strtolower($m[1])) . ' ' . $m[2];
             }
             $data['months'] = 1;
+        }
+        if ($type === 'taxaudit' && preg_match('/\bUDIN\W*([0-9]{8}[A-Z0-9]{10})\b/i', $text, $m)) {
+            $data['udin'] = strtoupper($m[1]);
+        }
+        if ($type === 'financials' && empty($data['pbt']) && !empty($data['revenue'])) {
+            $exp = 0;
+            foreach (['materials', 'purchases', 'inventoryChange', 'employee', 'finance', 'depreciation', 'otherExpenses'] as $k) {
+                $exp += (float) ($data[$k] ?? 0);
+            }
+            $data['pbt'] = $data['revenue'] + ($data['otherIncome'] ?? 0) - $exp;
         }
         if ($type === 'gst' && preg_match('/\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b/', $text, $m)) {
             $data['gstin'] = $m[1];

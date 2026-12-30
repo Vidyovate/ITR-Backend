@@ -14,12 +14,57 @@ class RuleBasedCa
         'personal' => [['Which ITR form do I need?', 'मुझे कौन-सा ITR फ़ॉर्म भरना है?'], ['Why do you need my bank account?', 'बैंक खाता क्यों चाहिए?'], ['What is still missing?', 'अभी क्या बाकी है?']],
         'documents' => [['What is Form 16?', 'फॉर्म 16 क्या है?'], ['What is AIS and TIS?', 'AIS और TIS क्या है?'], ['How do I download 26AS?', '26AS कैसे डाउनलोड करें?']],
         'income' => [['Is FD interest taxable?', 'क्या FD ब्याज पर टैक्स लगता है?'], ['How is HRA calculated?', 'HRA कैसे गिना जाता है?'], ['Tax on shares I sold?', 'बेचे गए शेयर पर टैक्स?']],
+        'corporate' => [['What is MAT?', 'MAT क्या है?'], ['Should we opt for 115BAA?', 'क्या 115BAA लेना चाहिए?'], ['How is tax depreciation worked out?', 'टैक्स डेप्रिसिएशन कैसे निकलता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
+        'firm' => [['What is the 40(b) limit for partners?', 'पार्टनर के लिए 40(b) सीमा क्या है?'], ['When does AMT apply?', 'AMT कब लगता है?'], ['Can our loss be carried forward?', 'क्या हमारा घाटा आगे जा सकता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
         'business' => [['What is 44ADA?', '44ADA क्या है?'], ['Do I need a tax audit?', 'क्या मुझे टैक्स ऑडिट चाहिए?'], ['Do I have to pay advance tax?', 'क्या एडवांस टैक्स भरना होगा?']],
         'deductions' => [['How can I save more tax?', 'और टैक्स कैसे बचाऊँ?'], ['What is 80C?', '80C क्या है?'], ['What is 80D?', '80D क्या है?']],
         'tax' => [['Explain old vs new regime', 'पुरानी बनाम नई व्यवस्था समझाएँ'], ['Which regime is better for me?', 'मेरे लिए कौन-सी व्यवस्था बेहतर है?'], ['Why is interest added?', 'ब्याज क्यों जुड़ा?']],
         'validation' => [['What is still missing?', 'अभी क्या बाकी है?'], ['Will I get a tax notice?', 'क्या मुझे टैक्स नोटिस आएगा?'], ['What is 26AS?', '26AS क्या है?']],
         'summary' => [['What is the last date to file?', 'फाइल करने की अंतिम तारीख क्या है?'], ['How do I upload the JSON?', 'JSON कैसे अपलोड करें?'], ['How do I e-verify?', 'ई-वेरिफ़ाई कैसे करें?']],
     ];
+
+    /** Answers for company (ITR-6) and firm / LLP (ITR-5) returns. */
+    private function corporate(string $q, callable $has, array $ctx, callable $inr): ?array
+    {
+        $c = (array) ($ctx['corporate'] ?? []);
+        $firm = ($ctx['kind'] ?? '') === 'firm';
+        $alt = (array) ($c['alternate'] ?? []);
+        if (preg_match('/\b(mat|amt)\b/u', mb_strtolower($q)) || $has('115jb', 'book profit', 'बुक प्रॉफ़िट', 'minimum alternate', '115jc', 'एमएटी')) {
+            if ($firm) {
+                return ['en' => 'AMT (section 115JC) applies to a firm / LLP only when it claims deductions like 80-IAC, 80JJAA, 10AA or 35AD. It is 18.5% of the adjusted total income (total income + those deductions) plus surcharge and cess; you pay the higher of normal tax and AMT, and the extra becomes AMT credit for 15 years.' . (!empty($alt['applicable']) ? ' For you AMT applies: ' . $inr($alt['total']) . '.' : ' For you AMT does not apply now.'),
+                    'hi' => 'AMT (धारा 115JC) फर्म / LLP पर तभी लगता है जब वह 80-IAC, 80JJAA, 10AA या 35AD जैसी कटौती लेती है। यह एडजस्टेड कुल आय का 18.5% + सरचार्ज व सेस है; सामान्य टैक्स और AMT में जो ज़्यादा हो वह देना होता है, और अतिरिक्त राशि 15 साल के लिए AMT क्रेडिट बनती है।' . (!empty($alt['applicable']) ? ' आपके लिए AMT लागू है: ' . $inr($alt['total']) . '।' : ' अभी आपके लिए AMT लागू नहीं है।')];
+            }
+
+            return ['en' => 'MAT (section 115JB): a company must pay at least 15% of its book profit (profit as per the audited P&L, adjusted for tax provisions, reserves, exempt income etc.) plus surcharge and cess. If MAT is higher than normal tax you pay MAT, and the difference becomes MAT credit usable for 15 years when normal tax is higher. Companies under 115BAA / 115BAB do not pay MAT.' . (isset($alt['book_profit']) ? ' Your book profit: ' . $inr($alt['book_profit']) . ', MAT ' . $inr($alt['total'] ?? 0) . ' vs normal tax ' . $inr($c['normal_tax'] ?? 0) . '.' : ''),
+                'hi' => 'MAT (धारा 115JB): कंपनी को कम से कम बुक प्रॉफ़िट (ऑडिटेड P&L का लाभ, टैक्स प्रोविज़न, रिज़र्व, कर-मुक्त आय आदि के समायोजन के बाद) का 15% + सरचार्ज व सेस देना होता है। MAT सामान्य टैक्स से ज़्यादा हो तो MAT देना होता है, और अंतर MAT क्रेडिट बनकर 15 साल तक तब काम आता है जब सामान्य टैक्स ज़्यादा हो। 115BAA / 115BAB वाली कंपनियाँ MAT नहीं देतीं।' . (isset($alt['book_profit']) ? ' आपका बुक प्रॉफ़िट: ' . $inr($alt['book_profit']) . ', MAT ' . $inr($alt['total'] ?? 0) . ' बनाम सामान्य टैक्स ' . $inr($c['normal_tax'] ?? 0) . '।' : '')];
+        }
+        if (!$firm && $has('115baa', '115bab', '22%', 'new regime', 'regime', 'व्यवस्था', 'rate')) {
+            return ['en' => 'A domestic company pays 25% (turnover of FY 2023-24 up to ₹400 crore) or 30%. Under section 115BAA it can choose 22% with a flat 10% surcharge (effective 25.17%) and no MAT, but gives up most deductions (80-IAC, 80G, 10AA, 35AD…), additional depreciation and old MAT credit. The choice needs Form 10-IC by the due date and can never be withdrawn.' . (isset($c['baa_tax']) ? ' With your numbers: tax now ' . $inr($ctx['result']['net_tax_liability'] ?? 0) . ', under 115BAA about ' . $inr($c['baa_tax']) . '.' : ''),
+                'hi' => 'घरेलू कंपनी 25% (FY 2023-24 का टर्नओवर ₹400 करोड़ तक) या 30% टैक्स देती है। धारा 115BAA में 22% + फ़्लैट 10% सरचार्ज (प्रभावी 25.17%) चुन सकती है, MAT नहीं लगता, पर ज़्यादातर कटौतियाँ (80-IAC, 80G, 10AA, 35AD…), अतिरिक्त डेप्रिसिएशन और पुराना MAT क्रेडिट छोड़ना पड़ता है। इसके लिए देय तिथि तक फॉर्म 10-IC चाहिए और यह विकल्प कभी वापस नहीं होता।' . (isset($c['baa_tax']) ? ' आपके आंकड़ों से: अभी टैक्स ' . $inr($ctx['result']['net_tax_liability'] ?? 0) . ', 115BAA में लगभग ' . $inr($c['baa_tax']) . '।' : '')];
+        }
+        if ($firm && $has('40(b)', '40b', 'remuneration', 'partner', 'पार्टनर', 'पारिश्रमिक')) {
+            $p = (array) ($c['partners_40b'] ?? []);
+
+            return ['en' => 'Section 40(b): interest to partners is allowed up to 12% a year on capital, and remuneration to working partners up to — on the first ₹6 lakh of book profit (or a loss) the higher of ₹3 lakh or 90%, on the rest 60% — if the deed allows it. Anything above is added back to income.' . ($p ? ' For you: book profit ' . $inr($p['book_profit']) . ', limit ' . $inr($p['remuneration_limit']) . ', allowed ' . $inr($p['remuneration_allowed']) . ', added back ' . $inr($p['remuneration_disallowed'] + $p['interest_disallowed']) . '.' : ''),
+                'hi' => 'धारा 40(b): पार्टनर को पूँजी पर 12% सालाना तक ब्याज, और कार्यरत पार्टनर को — पहले ₹6 लाख बुक प्रॉफ़िट (या घाटे) पर ₹3 लाख या 90% (जो ज़्यादा), बाकी पर 60% — तक पारिश्रमिक मान्य है, अगर डीड में लिखा हो। इससे ज़्यादा राशि आय में वापस जुड़ती है।' . ($p ? ' आपके लिए: बुक प्रॉफ़िट ' . $inr($p['book_profit']) . ', सीमा ' . $inr($p['remuneration_limit']) . ', मान्य ' . $inr($p['remuneration_allowed']) . ', वापस जोड़ा ' . $inr($p['remuneration_disallowed'] + $p['interest_disallowed']) . '।' : '')];
+        }
+        if ($has('depreciation', 'डेप्रिसिएशन', 'wdv', 'block')) {
+            return ['en' => 'Depreciation under the Income-tax Act is worked out block-wise on the written-down value: e.g. plant & machinery 15%, computers 40%, buildings 10%, furniture 10%, intangibles 25%. Assets used less than 180 days in the year get half the rate. Book depreciation in the P&L is added back and tax depreciation is deducted.' . (isset($c['tax_depreciation']) ? ' For you: book ' . $inr($c['book_depreciation']) . ', tax ' . $inr($c['tax_depreciation']) . '.' : ''),
+                'hi' => 'इनकम टैक्स एक्ट में डेप्रिसिएशन ब्लॉक के हिसाब से WDV पर लगता है: जैसे प्लांट व मशीनरी 15%, कंप्यूटर 40%, भवन 10%, फ़र्नीचर 10%, अमूर्त संपत्ति 25%। साल में 180 दिन से कम उपयोग वाली संपत्ति पर आधी दर। P&L का बुक डेप्रिसिएशन वापस जोड़ा जाता है और टैक्स डेप्रिसिएशन घटाया जाता है।' . (isset($c['tax_depreciation']) ? ' आपके लिए: बुक ' . $inr($c['book_depreciation']) . ', टैक्स ' . $inr($c['tax_depreciation']) . '।' : '')];
+        }
+        if ($has('audit', 'ऑडिट', '3cd', '44ab')) {
+            return ['en' => 'A company\'s accounts are audited under the Companies Act, and a tax audit (Form 3CA/3CB + 3CD) is needed when turnover crosses the 44AB limit. The tax audit report must be filed by your auditor on the portal before the return. Due date for audit cases this year: ' . ($ctx['audit_due_date'] ?? '') . '.',
+                'hi' => 'कंपनी के खाते कंपनी अधिनियम में ऑडिट होते हैं, और टर्नओवर 44AB सीमा पार करे तो टैक्स ऑडिट (फॉर्म 3CA/3CB + 3CD) भी ज़रूरी है। टैक्स ऑडिट रिपोर्ट आपका ऑडिटर रिटर्न से पहले पोर्टल पर फाइल करता है। इस साल ऑडिट केस की देय तिथि: ' . ($ctx['audit_due_date'] ?? '') . '।'];
+        }
+        if ($has('loss', 'घाटा', 'ghata', 'carry forward', 'unabsorbed')) {
+            $cf = (array) ($c['carry_forward'] ?? []);
+
+            return ['en' => 'A business loss can be carried forward for 8 years (only if the return is filed by the due date) and set off only against business income; unabsorbed depreciation has no time limit and can be set off against any income.' . ($cf ? ' Carried forward after this year: business loss ' . $inr(($cf['business_current'] ?? 0) + ($cf['business_bf'] ?? 0)) . ', unabsorbed depreciation ' . $inr($cf['unabsorbed_depreciation'] ?? 0) . '.' : ''),
+                'hi' => 'बिज़नेस घाटा 8 साल तक आगे ले जा सकते हैं (केवल तब जब रिटर्न देय तिथि तक भरा जाए) और केवल बिज़नेस आय से सेट-ऑफ़ होता है; अनएब्ज़ॉर्ब्ड डेप्रिसिएशन की कोई समय-सीमा नहीं और किसी भी आय से सेट-ऑफ़ हो सकता है।' . ($cf ? ' इस साल के बाद आगे जाएगा: बिज़नेस घाटा ' . $inr(($cf['business_current'] ?? 0) + ($cf['business_bf'] ?? 0)) . ', अनएब्ज़ॉर्ब्ड डेप्रिसिएशन ' . $inr($cf['unabsorbed_depreciation'] ?? 0) . '।' : '')];
+        }
+
+        return null;
+    }
 
     /**
      * Language the user typed in: 'hi' for Devanagari or Hinglish (Roman Hindi), 'en' for English, null if unclear.
@@ -67,6 +112,10 @@ class RuleBasedCa
                     return $this->explainCheck($c);
                 }
             }
+        }
+
+        if (in_array($ctx['kind'] ?? 'individual', ['company', 'firm'], true) && ($r = $this->corporate($q, $has, $ctx, $inr))) {
+            return $r;
         }
 
         if ($has('regime', 'व्यवस्था', 'purani', 'nayi', 'old vs', 'new vs', 'better for me', 'बेहतर', 'kaunsa better')) {

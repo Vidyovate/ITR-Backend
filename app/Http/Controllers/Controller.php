@@ -32,6 +32,12 @@ abstract class Controller
         return $filing;
     }
 
+    /** Steps 1, 3, 4, 5 of an individual return do not exist for company / firm returns. */
+    protected function individualOnly(Filing $filing): void
+    {
+        abort_if($filing->isCorporate(), 409, 'This is a company / firm return — use /filings/{id}/business.');
+    }
+
     protected function ownDoc(Request $request, Document $document): Document
     {
         abort_unless((int) $document->user_id === (int) $request->user()->id, 404, 'Document not found.');

@@ -2,7 +2,7 @@
 <html lang="{{ $lang }}">
 <head>
 <meta charset="utf-8">
-<title>{{ $preview['itr_form'] }} — {{ $filing->personal['name'] ?? '' }}</title>
+<title>{{ $preview['itr_form'] }} — {{ $filing->personal['name'] ?? ($filing->business['profile']['name'] ?? '') }}</title>
 <style>
     @page { margin: 28px 32px; }
     body { font-family: DejaVu Sans, sans-serif; font-size: 10.5px; color: #1f2937; }
@@ -27,7 +27,7 @@
 @endphp
 <div class="head">
     <h1>{{ $lang === 'hi' ? 'आयकर रिटर्न का पूर्वावलोकन' : 'Income Tax Return — Preview' }} · {{ $preview['itr_form'] }}</h1>
-    <div class="muted">{{ $t($year['label']) }} · {{ $filing->personal['name'] ?? '' }} · PAN {{ strtoupper($filing->personal['pan'] ?? '') }} · {{ $lang === 'hi' ? 'तैयार' : 'Generated' }} {{ now()->format('d M Y, H:i') }}</div>
+    <div class="muted">{{ $t($year['label']) }} · {{ $filing->personal['name'] ?? ($filing->business['profile']['name'] ?? '') }} · PAN {{ strtoupper($filing->personal['pan'] ?? ($filing->business['profile']['pan'] ?? '')) }} · {{ $lang === 'hi' ? 'तैयार' : 'Generated' }} {{ now()->format('d M Y, H:i') }}</div>
 </div>
 <table class="kpis"><tr>
     <td>{{ $lang === 'hi' ? 'कुल आय' : 'Total income' }}<b>{{ \App\Tax\Num::inr($preview['headline']['total_income']) }}</b></td>

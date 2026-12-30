@@ -19,6 +19,9 @@ class ContextBuilder
         if (!$filing) {
             return ['step' => $step];
         }
+        if ($filing->isCorporate()) {
+            return $this->corporate($filing, $step);
+        }
         $years = $this->filings->calc()->years();
         $info = $years->info((int) $filing->tax_year);
         $comp = $filing->computation ?? [];
@@ -59,6 +62,63 @@ class ContextBuilder
             'business' => $res['business'],
             'unused' => $cmp['old']['deduction_detail']['unused'] ?? [],
             'deductions_old' => array_map(fn ($i) => ['section' => $i['section'], 'claimed' => $i['claimed'], 'allowed' => $i['eligible']], $cmp['old']['deduction_detail']['items']),
+            'interest' => $res['interest'],
+            'checks' => $val['checks'] ?? [],
+            'health_score' => $filing->health_score,
+            'missing_documents' => $missing,
+            'documents' => $docs->map(fn ($g) => $g->last()->status)->all(),
+        ];
+    }
+
+    /** Company / firm return snapshot (ITR-6 / ITR-5). */
+    private function corporate(Filing $filing, ?string $step): array
+    {
+        $corp = $this->filings->corporate();
+        $b = $corp->data($filing);
+        $res = $corp->compute($filing, null, $b);
+        $info = $corp->years()->info((int) $filing->tax_year);
+        $val = $filing->validation ?? [];
+        $answers = $filing->docAnswers();
+        $docs = $filing->documents()->get(['type', 'status'])->groupBy('type');
+        $missing = [];
+        foreach (DocumentCatalog::ids() as $id) {
+            $st = $docs->has($id) ? $docs->get($id)->pluck('status')->all() : [];
+            if (DocumentCatalog::required($id, $answers) && !array_intersect($st, ['extracted', 'confirmed', 'not_applicable'])) {
+                $missing[] = DocumentCatalog::get($id)['name'];
+            }
+        }
+        $baa = $corp->compare115BAA($filing, $b);
+        $sum = \App\Services\CorporateService::summary($res);
+
+        return [
+            'step' => $step,
+            'kind' => $filing->kind,
+            'year_label' => $info['label'],
+            'due_date' => $corp->dueDate($filing, $b),
+            'audit_due_date' => $info['due_dates']['audit'],
+            'belated_date' => $info['belated_date'],
+            'filing_status' => $val['filing_status'] ?? null,
+            'itr' => $filing->computation['itr'] ?? null,
+            'answers' => [],
+            'unanswered' => [],
+            'comparison' => null,
+            'regime' => $res['regime'],
+            'result' => $sum + ['taxes_paid' => $res['taxes_paid']['total'], 'interest' => $res['interest']['total_interest']],
+            'corporate' => [
+                'profit_before_tax' => $res['business']['pbt'],
+                'business_income' => $res['business']['income'],
+                'tax_depreciation' => $res['depreciation']['total'],
+                'book_depreciation' => $res['business']['book_depreciation'],
+                'disallowances' => $res['business']['disallowances_total'],
+                'partners_40b' => $res['business']['partners'] ? array_diff_key($res['business']['partners'], ['partners' => 1]) : null,
+                'normal_tax' => $res['normal']['total'],
+                'rate' => $res['normal']['rate'],
+                'alternate' => array_intersect_key($res['alternate'], array_flip(['type', 'applicable', 'book_profit', 'adjusted_total_income', 'total', 'credit_created', 'credit_used', 'credit_carry_forward'])),
+                'baa_tax' => $baa ? $baa['tax_liability'] : null,
+                'carry_forward' => $res['set_off']['carry_forward'],
+            ],
+            'business' => null,
+            'unused' => [],
             'interest' => $res['interest'],
             'checks' => $val['checks'] ?? [],
             'health_score' => $filing->health_score,

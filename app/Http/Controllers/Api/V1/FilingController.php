@@ -78,7 +78,7 @@ class FilingController extends Controller
     public function completeStep(Request $request, Filing $filing, int $step)
     {
         $this->own($request, $filing);
-        abort_unless($step >= 1 && $step <= 7, 404, 'Unknown step.');
+        abort_unless($step >= 1 && $step <= $filing->lastStep(), 404, 'Unknown step.');
         [$ok, $blocking] = $this->filings->completeStep($filing, $step);
         $filing->refresh();
         if (!$ok) {
@@ -91,7 +91,7 @@ class FilingController extends Controller
         return $this->ok([
             'current_step' => (int) $filing->current_step,
             'completed_steps' => $filing->completed_steps,
-            'next' => Filing::STEPS[min(7, $step + 1)],
+            'next' => $filing->steps()[min($filing->lastStep(), $step + 1)],
             'dashboard' => $this->filings->dashboard($filing),
         ], Bi::t("Step $step completed.", "चरण $step पूरा हुआ।"));
     }

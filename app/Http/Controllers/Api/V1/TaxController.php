@@ -19,6 +19,7 @@ class TaxController extends Controller
     public function show(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $cmp = $this->filings->compare($filing, $this->dateOverride($request));
         $chosen = $this->filings->chosenRegime($filing, $cmp);
         $business = ($filing->answers['business'] ?? 'none') !== 'none';
@@ -46,6 +47,7 @@ class TaxController extends Controller
     public function setRegime(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $this->filings->ensureUnlocked($filing, 5);
         $v = $request->validate(['regime' => ['required', Rule::in(['new', 'old', 'auto'])]]);
         $filing->regime_choice = $v['regime'] === 'auto' ? null : $v['regime'];
@@ -60,6 +62,7 @@ class TaxController extends Controller
     public function whatIf(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $v = $request->validate([
             'income' => ['sometimes', 'array'],
             'deductions' => ['sometimes', 'array'],

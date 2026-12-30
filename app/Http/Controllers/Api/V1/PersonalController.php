@@ -20,6 +20,7 @@ class PersonalController extends Controller
     public function show(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
 
         return $this->ok([
             'personal' => $filing->personal,
@@ -34,6 +35,7 @@ class PersonalController extends Controller
     public function update(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         if ($request->filled('pan')) {
             $request->merge(['pan' => strtoupper(trim((string) $request->input('pan')))]);
         }
@@ -92,6 +94,7 @@ class PersonalController extends Controller
     public function answers(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $v = $request->validate([
             'salary' => ['sometimes', 'nullable', 'boolean'],
             'houseProperty' => ['sometimes', 'nullable', Rule::in(['none', 'one', 'multiple'])],
@@ -120,6 +123,7 @@ class PersonalController extends Controller
     public function itrForm(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $f = $filing->engineData();
 
         return $this->ok([

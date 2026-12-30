@@ -22,6 +22,7 @@ class IncomeController extends Controller
     public function show(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $cmp = $this->filings->compare($filing);
         $r = $cmp[$this->filings->chosenRegime($filing, $cmp)];
 
@@ -41,6 +42,7 @@ class IncomeController extends Controller
     public function update(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $this->filings->ensureUnlocked($filing, 3);
         $m = self::MONEY;
         $v = $request->validate([
@@ -127,6 +129,7 @@ class IncomeController extends Controller
     public function addCustom(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $this->filings->ensureUnlocked($filing, 3);
         $v = $request->validate(['head' => ['required', 'string', 'max:100'], 'amount' => ['required', 'numeric', 'min:1', 'max:99999999999999']]);
         $income = $filing->income ?? Filing::emptyIncome();
@@ -141,6 +144,7 @@ class IncomeController extends Controller
     public function removeCustom(Request $request, Filing $filing, int $index)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $income = $filing->income ?? Filing::emptyIncome();
         abort_unless(isset($income['custom'][$index]), 404, 'Income head not found.');
         array_splice($income['custom'], $index, 1);

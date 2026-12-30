@@ -390,6 +390,35 @@ Every response: `{ success, message?: {en,hi}, data }`. Errors: 401 (login), 404
 | GET | `/api/v1/filings/{{filing_id}}/export/pdf` | PDF preview |
 | POST | `/api/v1/filings/{{filing_id}}/efile` | E-file (Phase 2 – locked) |
 
+## Corporate filing (ITR-6 / ITR-5)
+
+The PAN's 4th letter decides the account type at registration: **P** individual (existing flow), **C** company → ITR-6, **F** firm / LLP → ITR-5. Other taxpayer types (HUF, AOP, trust…) are rejected for now, and so are Ind AS companies (out of the MVP). For a company/firm, `dob` is the date of incorporation/formation and `registration_no` is the CIN / LLPIN (optional).
+
+A corporate filing has 8 steps: 1 profile · 2 documents · 3 financials (P&L + balance sheet) · 4 business income (adjustments, depreciation, partners) · 5 other income, losses, deductions, MAT · 6 tax · 7 validation · 8 summary. The individual endpoints (`/personal`, `/income`, `/deductions`, `/tax`) answer **409** for these filings; `/documents`, `/steps`, `/validation`, `/summary`, `/export/*` and `/chat` are shared.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Register company (PAN 4th letter C → ITR-6) |
+| POST | `/api/v1/auth/register` | Register firm / LLP (PAN 4th letter F → ITR-5) |
+| GET | `/api/v1/filings/{{filing_id}}/business` | Business data (all sections + result) |
+| GET | `/api/v1/filings/{{filing_id}}/business/tax` | Tax computation (normal vs MAT/AMT, 115BAA compare) |
+| PUT | `/api/v1/filings/{{filing_id}}/business/profile` | Step 1 — profile |
+| PUT | `/api/v1/filings/{{filing_id}}/business/directors` | Step 1 — directors |
+| PUT | `/api/v1/filings/{{filing_id}}/business/shareholders` | Step 1 — shareholders |
+| POST | `/api/v1/filings/{{filing_id}}/documents/manual` | Step 2 — audited financials (manual entry) |
+| PUT | `/api/v1/filings/{{filing_id}}/business/pl` | Step 3 — P&L |
+| PUT | `/api/v1/filings/{{filing_id}}/business/bs` | Step 3 — balance sheet |
+| PUT | `/api/v1/filings/{{filing_id}}/business/adjustments` | Step 4 — tax-audit adjustments |
+| PUT | `/api/v1/filings/{{filing_id}}/business/depreciation` | Step 4 — depreciation blocks |
+| PUT | `/api/v1/filings/{{filing_id}}/business/partners` | Step 4 — partners (firm only, 40(b)) |
+| PUT | `/api/v1/filings/{{filing_id}}/business/other` | Step 5 — other income |
+| PUT | `/api/v1/filings/{{filing_id}}/business/losses` | Step 5 — losses & credits |
+| PUT | `/api/v1/filings/{{filing_id}}/business/deductions` | Step 5 — deductions |
+| PUT | `/api/v1/filings/{{filing_id}}/business/mat` | Step 5 — MAT book-profit adjustments (company) |
+| PUT | `/api/v1/filings/{{filing_id}}/business/taxes` | Step 6 — taxes paid |
+
+`PUT /business/{section}` sections: `profile`, `shareholders`, `directors`, `pl`, `bs`, `adjustments`, `depreciation`, `partners`, `other`, `losses`, `deductions`, `mat`, `taxes`. List sections (`partners`, `shareholders`, `directors`) take `{"items": [...]}` and replace the list. The PAN is always the account PAN; a firm's regime is always `normal`.
+
 ## AI CA chat
 
 | Method | Path | Purpose |

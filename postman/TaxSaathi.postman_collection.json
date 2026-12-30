@@ -2615,6 +2615,773 @@
       ]
     },
     {
+      "name": "Corporate (ITR-6 / ITR-5)",
+      "description": "Company and firm/LLP accounts. Steps: 1 profile · 2 documents · 3 financials · 4 business income · 5 other income, losses, deductions · 6 tax · 7 validation · 8 summary. Use /steps/{n}/complete, /validation, /summary and /export/* exactly as for individuals (validation is step 7).",
+      "item": [
+        {
+          "name": "Register company (PAN 4th letter C → ITR-6)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "dob = date of incorporation. registration_no = CIN (optional). Verify the emailed OTP with /auth/verify-email as usual.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Alpha Tech Pvt. Ltd.\",\n  \"email\": \"cfo@alpha.example.com\",\n  \"mobile\": \"9812345671\",\n  \"pan\": \"AABCA1234F\",\n  \"dob\": \"2015-04-01\",\n  \"registration_no\": \"U72200KA2015PTC123456\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Register firm / LLP (PAN 4th letter F → ITR-5)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "dob = date of formation. registration_no = LLPIN (optional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sharma & Sons\",\n  \"email\": \"accounts@sharma.example.com\",\n  \"mobile\": \"9812345672\",\n  \"pan\": \"AAAFS1234K\",\n  \"dob\": \"2012-06-01\",\n  \"registration_no\": \"AAB-1234\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Business data (all sections + result)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Tax computation (normal vs MAT/AMT, 115BAA compare)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/tax",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "tax"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Step 1 — profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "profile"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"MG Road\",\n  \"city\": \"Bengaluru\",\n  \"state\": \"Karnataka\",\n  \"pincode\": \"560001\",\n  \"natureOfBusiness\": \"Software services\",\n  \"regime\": \"normal\",\n  \"bank\": {\n    \"accountNo\": \"123456789012\",\n    \"ifsc\": \"HDFC0001234\",\n    \"bankName\": \"HDFC\"\n  },\n  \"principalOfficer\": {\n    \"name\": \"R Rao\",\n    \"pan\": \"ABCPR1234K\",\n    \"designation\": \"Director\"\n  },\n  \"audit\": {\n    \"liable\": true,\n    \"reportDate\": \"2026-09-20\",\n    \"ackNo\": \"123456789012345\",\n    \"udin\": \"26123456ABCDEF1234\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 1 — directors",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/directors",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "directors"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"R Rao\",\n      \"din\": \"01234567\",\n      \"pan\": \"ABCPR1234K\",\n      \"designation\": \"Director\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 1 — shareholders",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/shareholders",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "shareholders"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"R Rao\",\n      \"pan\": \"ABCPR1234K\",\n      \"shares\": 60000,\n      \"percent\": 60\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 2 — audited financials (manual entry)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/documents/manual",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "documents",
+                "manual"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"financials\",\n  \"data\": {\n    \"revenue\": 20000000,\n    \"employee\": 6000000,\n    \"materials\": 7000000,\n    \"depreciation\": 800000,\n    \"otherExpenses\": 2500000,\n    \"taxCurrent\": 800000,\n    \"shareCapital\": 1000000,\n    \"reserves\": 5000000,\n    \"tradePayables\": 2000000,\n    \"ppe\": 4000000,\n    \"receivables\": 3000000,\n    \"cash\": 1000000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 3 — P&L",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/pl",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "pl"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revenue\": 20000000,\n  \"otherIncomeInterest\": 300000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 3 — balance sheet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/bs",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "bs"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shareCapital\": 1000000,\n  \"reserves\": 5000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 4 — tax-audit adjustments",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/adjustments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "adjustments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tdsDefaultExpense\": 0,\n  \"unpaid43B\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 4 — depreciation blocks",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/depreciation",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "depreciation"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"blocks\": [\n    {\n      \"key\": \"pm15\",\n      \"opening\": 3000000,\n      \"add180\": 500000\n    },\n    {\n      \"key\": \"pm40\",\n      \"opening\": 200000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 4 — partners (firm only, 40(b))",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/partners",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "partners"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"A Sharma\",\n      \"share\": 60,\n      \"capital\": 2000000,\n      \"interest\": 300000,\n      \"remuneration\": 1200000,\n      \"working\": true\n    },\n    {\n      \"name\": \"B Sharma\",\n      \"share\": 40,\n      \"remuneration\": 600000,\n      \"working\": true\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 5 — other income",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/other",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "other"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"os\": {\n    \"interest\": 300000\n  },\n  \"hp\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 5 — losses & credits",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/losses",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "losses"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"business\": [\n    {\n      \"ay\": 2024,\n      \"amount\": 500000\n    }\n  ],\n  \"unabsorbedDepreciation\": 0,\n  \"matCredit\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 5 — deductions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/deductions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "deductions"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"donations\": [\n    {\n      \"name\": \"PM CARES\",\n      \"amount\": 100000,\n      \"pct\": 100,\n      \"limited\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 5 — MAT book-profit adjustments (company)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/mat",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "mat"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 6 — taxes paid",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/taxes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "taxes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tds\": 150000,\n  \"advance\": [\n    {\n      \"date\": \"2026-03-10\",\n      \"amount\": 500000,\n      \"bsr\": \"0510002\",\n      \"challan\": \"12345\"\n    }\n  ],\n  \"selfAssessment\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "AI CA chat",
       "item": [
         {

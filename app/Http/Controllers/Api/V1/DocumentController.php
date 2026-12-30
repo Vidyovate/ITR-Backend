@@ -28,7 +28,7 @@ class DocumentController extends Controller
     public function index(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
-        $answers = $filing->answers ?? [];
+        $answers = $filing->docAnswers();
         $docs = $filing->documents()->orderBy('id')->get();
         $checklist = [];
         foreach (DocumentCatalog::ids() as $id) {
@@ -75,7 +75,7 @@ class DocumentController extends Controller
         $cfg = config('taxsaathi.extraction');
         $fileRule = ['file', 'max:' . $cfg['max_kb'], 'mimes:' . implode(',', $cfg['mimes'])];
         $v = $request->validate([
-            'type' => ['required', Rule::in(DocumentCatalog::ids())],
+            'type' => ['required', Rule::in(array_values(array_filter(DocumentCatalog::ids(), fn ($id) => in_array($filing->kind ?? 'individual', DocumentCatalog::kinds($id), true))))],
             'file' => array_merge(['required_without:files'], $fileRule),
             'files' => ['required_without:file', 'array', 'max:24'],
             'files.*' => $fileRule,
@@ -129,7 +129,7 @@ class DocumentController extends Controller
     {
         $this->own($request, $filing);
         $this->filings->ensureUnlocked($filing, 2);
-        $request->validate(['type' => ['required', Rule::in(DocumentCatalog::ids())]]);
+        $request->validate(['type' => ['required', Rule::in(array_values(array_filter(DocumentCatalog::ids(), fn ($id) => in_array($filing->kind ?? 'individual', DocumentCatalog::kinds($id), true))))]]);
         $doc = $filing->documents()->create(['user_id' => $request->user()->id, 'type' => $request->input('type'), 'original_name' => 'manual entry', 'status' => 'uploaded', 'extraction_engine' => 'manual']);
 
         return $this->confirm($request, $doc);
@@ -228,6 +228,7 @@ class DocumentController extends Controller
         return $this->ok([
             'income' => $filing->income,
             'deductions' => $filing->deductions,
+            'business' => $filing->isCorporate() ? $filing->business : null,
             'field_sources' => $filing->field_sources,
             'filled' => count($src),
         ], Bi::t(count($src) . ' fields filled from your documents.', 'आपके दस्तावेज़ों से ' . count($src) . ' फ़ील्ड भरे गए।'));
@@ -236,6 +237,9 @@ class DocumentController extends Controller
     /** AI smart hints from AIS / 26AS (e.g. 194J fees → freelance → 44ADA). */
     private function hints(Filing $filing): array
     {
+        if ($filing->isCorporate()) {
+            return [];
+        }
         $f = $filing->engineData();
         $ais = $f['docs']['ais']['data'] ?? null;
         $as26 = $f['docs']['form26as']['data'] ?? null;

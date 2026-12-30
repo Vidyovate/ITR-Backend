@@ -19,16 +19,16 @@ namespace App\Services\Extraction;
 class DocumentOwnershipCheck
 {
     /** PAN must be the user's: another individual's PAN (and not the user's) → reject. */
-    private const PAN_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan'];
+    private const PAN_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'taxaudit', 'prevreturn'];
 
     /** If neither the user's PAN nor name is found, the user is warned (health / 80C proofs may be in a family member's name). */
-    private const NAME_DOCS = ['salaryslip', 'cg', 'bank', 'homeloan', 'rent', 'donation'];
+    private const NAME_DOCS = ['salaryslip', 'cg', 'bank', 'homeloan', 'rent', 'donation', 'financials', 'taxaudit', 'prevreturn', 'partnerdeed'];
 
     /** These must show the user's PAN or name; if neither can be read → reject. */
     private const STRICT_DOCS = ['form16', 'form26as', 'ais', 'tis'];
 
     /** Documents that state the year they relate to. */
-    private const YEAR_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'inv80c', 'health', 'donation', 'rent'];
+    private const YEAR_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'inv80c', 'health', 'donation', 'rent', 'financials', 'taxaudit', 'prevreturn'];
 
     private const MONTHS = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12];
 
@@ -46,7 +46,8 @@ class DocumentOwnershipCheck
         $warnings = [];
         $upper = strtoupper($text);
         $userPan = strtoupper(trim($userPan));
-        $found = ['pans' => self::individualPans($upper), 'fy' => [], 'name' => false];
+        // PANs of the same kind as the taxpayer (4th letter: P person, C company, F firm…)
+        $found = ['pans' => self::individualPans($upper, strlen($userPan) === 10 ? $userPan[3] : 'P'), 'fy' => [], 'name' => false];
         $readable = trim($text) !== '';
 
         // ---- 1. whose document is it? ----
@@ -82,6 +83,9 @@ class DocumentOwnershipCheck
 
         // ---- 2. which year is it for? ----
         if (in_array($type, self::YEAR_DOCS, true)) {
+            if ($type === 'prevreturn') {
+                $fyStart--;                       // last year's return
+            }
             $label = self::fyLabel($fyStart);
             if ($type === 'salaryslip') {
                 $months = self::monthsIn((string) ($data['month'] ?? '') . "\n" . $text);
@@ -151,6 +155,12 @@ class DocumentOwnershipCheck
                 }
             }
         }
+        // accounts "for the year ended 31st March 2026" / "as at 31.03.2026"
+        if (preg_match_all('/(?:year|period)\s+ended\s+(?:on\s+)?31(?:st)?[\s\-\/\.]*(?:march|mar|03)[\s\-\/\.,]*(20\d{2})/i', $text, $m)) {
+            foreach ($m[1] as $y) {
+                $out[] = (int) $y - 1;
+            }
+        }
         // a period such as "01-Apr-2025 to 31-Mar-2026"
         if (preg_match_all('/0?1[\s\-\/\.]*(?:apr[a-z]*|04)[\s\-\/\.,]*(20\d{2})\s*(?:to|-|–)\s*31[\s\-\/\.]*(?:mar[a-z]*|03)[\s\-\/\.,]*(20\d{2})/i', $text, $m, PREG_SET_ORDER)) {
             foreach ($m as $hit) {
@@ -193,10 +203,11 @@ class DocumentOwnershipCheck
         return ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][$m];
     }
 
-    /** Individual PANs (4th letter P) printed in the text — company / firm / TAN-like codes are ignored. */
-    private static function individualPans(string $upper): array
+    /** PANs of one holder type (4th letter, P = individual) printed in the text; other kinds and TANs are ignored. */
+    private static function individualPans(string $upper, string $kind = 'P'): array
     {
-        preg_match_all('/(?<![A-Z0-9])([A-Z]{3}P[A-Z][0-9]{4}[A-Z])(?![A-Z0-9])/', $upper, $m);
+        $kind = preg_match('/^[A-Z]$/', $kind) ? $kind : 'P';
+        preg_match_all('/(?<![A-Z0-9])([A-Z]{3}' . $kind . '[A-Z][0-9]{4}[A-Z])(?![A-Z0-9])/', $upper, $m);
 
         return array_values(array_unique($m[1]));
     }
@@ -205,13 +216,13 @@ class DocumentOwnershipCheck
     private static function nameFound(string $upper, string $name): bool
     {
         $parts = array_values(array_filter(
-            preg_split('/[^A-Z]+/', strtoupper($name), -1, PREG_SPLIT_NO_EMPTY),
-            fn ($w) => strlen($w) >= 3 && !in_array($w, ['MR', 'MRS', 'MS', 'SHRI', 'SMT', 'KUMAR', 'KUMARI', 'DEVI'], true)
+            preg_split('/[^A-Z0-9]+/', strtoupper($name), -1, PREG_SPLIT_NO_EMPTY),
+            fn ($w) => strlen($w) >= 3 && !in_array($w, ['MR', 'MRS', 'MS', 'SHRI', 'SMT', 'KUMAR', 'KUMARI', 'DEVI', 'THE', 'PVT', 'PRIVATE', 'LTD', 'LIMITED', 'LLP', 'AND', 'COMPANY'], true)
         ));
         if (!$parts) {
             return false;
         }
-        $text = ' ' . preg_replace('/[^A-Z]+/', ' ', $upper) . ' ';
+        $text = ' ' . preg_replace('/[^A-Z0-9]+/', ' ', $upper) . ' ';
         $first = $parts[0];
         $last = end($parts);
         if (str_contains($text, " $first ")) {

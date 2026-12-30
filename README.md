@@ -104,6 +104,13 @@ Salary slips can replace Form 16 when the employer has not issued one. Validatio
 
 ---
 
+## 4a. Corporate filing (company ITR-6, firm / LLP ITR-5)
+
+- The account type comes from the PAN's 4th letter at registration: `P` individual (unchanged flow), `C` company → ITR-6, `F` firm / LLP → ITR-5. Each company or firm registers with its own PAN and email.
+- 8 steps: profile → documents (audited financials, tax audit report 3CA/3CB-3CD, 26AS, AIS, last year's return, partnership deed) → P&L + balance sheet → business income (tax-audit adjustments, block-wise depreciation, partners' 40(b)) → other income, losses, deductions, MAT → tax (normal vs MAT 115JB / AMT 115JC, 115BAA comparison, 234A/B/C, 234F) → validation → summary and JSON / PDF.
+- Engine: `app/Tax/Corporate/*` with rates in `config/corporate_tax_rules.php`; APIs in `CorporateController` (`/filings/{id}/business…`). Tests: `tests/Unit/CorporateCalculatorTest.php`, `tests/Feature/CorporateFlowTest.php`.
+- Not in the MVP: Ind AS companies, foreign-company specifics beyond the 35% rate, HUF / AOP / trust (ITR-7), and the detailed schedules (ESOP, GST, foreign assets, capital-gains detail per asset). The ITR-6 / ITR-5 JSON follows the utility's key names but has not been checked against the official schema — put the schema in `storage/app/itr-schemas` to validate it, and test-upload on the portal before real use.
+
 ## 5. Code map
 
 ```

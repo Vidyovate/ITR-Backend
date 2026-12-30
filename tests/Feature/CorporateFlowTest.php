@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\OtpMail;
+use Illuminate\Support\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/** Company (ITR-6) and firm (ITR-5) accounts: registration by PAN, the 8-step flow and export. */
+class CorporateFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-11-15 10:00:00');   // before the audit due date (21 Nov 2026)
+    }
+
+    private function register(array $data): array
+    {
+        Mail::fake();
+        $this->postJson('/api/v1/auth/register', $data + ['password' => 'secret123', 'password_confirmation' => 'secret123'])->assertCreated();
+        $code = null;
+        Mail::assertSent(OtpMail::class, function (OtpMail $m) use (&$code) {
+            $code = $m->code;
+
+            return true;
+        });
+
+        return $this->postJson('/api/v1/auth/verify-email', ['email' => $data['email'], 'otp' => $code])->assertOk()->json('data');
+    }
+
+    public function test_unsupported_pan_type_is_rejected(): void
+    {
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Some Trust', 'email' => 't@example.com', 'mobile' => '9812345670', 'pan' => 'AAATS1234K',
+            'dob' => '2010-01-01', 'password' => 'secret123', 'password_confirmation' => 'secret123',
+        ])->assertStatus(422)->assertJsonValidationErrors('pan');
+    }
+
+    public function test_company_flow_itr6(): void
+    {
+        $reg = $this->register([
+            'name' => 'Alpha Tech Pvt. Ltd.', 'email' => 'cfo@alpha.example.com', 'mobile' => '9812345671', 'pan' => 'AABCA1234F',
+            'dob' => '2015-04-01', 'registration_no' => 'U72200KA2015PTC123456',
+        ]);
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+
+        $this->getJson('/api/v1/auth/me', $h)->assertJsonPath('data.kind', 'company');
+        $this->getJson("/api/v1/filings/$id", $h)->assertJsonPath('data.kind', 'company')->assertJsonPath('data.itr_form', 'ITR-6')->assertJsonCount(8, 'data.steps');
+        // personal-filing endpoints are closed for a company
+        $this->getJson("/api/v1/filings/$id/income", $h)->assertStatus(409);
+
+        $this->putJson("/api/v1/filings/$id/business/profile", [
+            'address' => 'MG Road', 'city' => 'Bengaluru', 'state' => 'Karnataka', 'pincode' => '560001', 'pan' => 'ZZZZZ9999Z',
+            'bank' => ['accountNo' => '123456789012', 'ifsc' => 'HDFC0001234', 'bankName' => 'HDFC'],
+            'principalOfficer' => ['name' => 'R Rao', 'pan' => 'ABCPR1234K', 'designation' => 'Director'],
+            'audit' => ['liable' => true, 'reportDate' => '2026-09-20', 'ackNo' => '123456789012345', 'udin' => '26123456ABCDEF1234'],
+        ], $h)->assertOk()->assertJsonPath('data.business.profile.pan', 'AABCA1234F');
+        $this->postJson("/api/v1/filings/$id/steps/1/complete", [], $h)->assertOk();
+
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'financials', 'data' => [
+            'revenue' => 20000000, 'employee' => 6000000, 'materials' => 7000000, 'depreciation' => 800000, 'otherExpenses' => 2500000, 'taxCurrent' => 800000,
+            'shareCapital' => 1000000, 'reserves' => 5000000, 'tradePayables' => 2000000, 'ppe' => 4000000, 'receivables' => 3000000, 'cash' => 1000000,
+        ]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'taxaudit', 'data' => ['tdsDefaultExpense' => 0]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'form26as', 'data' => ['tdsOther' => 150000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'ais', 'data' => ['savingsInterest' => 300000]], $h)->assertOk();
+        // a personal document type is not offered to a company
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'form16', 'data' => []], $h)->assertStatus(422);
+        $this->postJson("/api/v1/filings/$id/steps/2/complete", [], $h)->assertOk();
+
+        $this->getJson("/api/v1/filings/$id/business", $h)->assertOk()->assertJsonPath('data.business.pl.revenue', 20000000);
+        $this->putJson("/api/v1/filings/$id/business/pl", ['otherIncomeInterest' => 300000], $h)->assertOk();
+        $this->putJson("/api/v1/filings/$id/business/depreciation", ['blocks' => [['key' => 'pm15', 'opening' => 3000000, 'add180' => 500000], ['key' => 'pm40', 'opening' => 200000]]], $h)->assertOk();
+        $this->putJson("/api/v1/filings/$id/business/taxes", ['tds' => 150000, 'selfAssessment' => [['date' => '2026-11-10', 'amount' => 941000, 'bsr' => '0510002', 'challan' => '12345']]], $h)->assertOk();
+
+        foreach ([3, 4, 5, 6, 7] as $s) {
+            $this->postJson("/api/v1/filings/$id/steps/$s/complete", [], $h)->assertOk();
+        }
+        $tax = $this->getJson("/api/v1/filings/$id/business/tax", $h)->assertOk()->json('data');
+        $this->assertSame(4195000, $tax['result']['total_income']);
+        $this->assertSame(1090700, $tax['result']['tax_liability']);
+
+        $this->getJson("/api/v1/filings/$id/summary", $h)->assertOk()->assertJsonPath('data.itr_form', 'ITR-6');
+        $exp = $this->getJson("/api/v1/filings/$id/export/json", $h)->assertOk()->json('data');
+        $this->assertSame('ITR-6_AABCA1234F_AY2026.json', $exp['file_name']);
+        $this->assertArrayHasKey('ITR6', $exp['itr_json']['ITR']);
+        $this->get("/api/v1/filings/$id/export/pdf", $h)->assertOk();
+    }
+
+    public function test_firm_flow_itr5_partners(): void
+    {
+        $reg = $this->register([
+            'name' => 'Sharma & Sons', 'email' => 'accounts@sharma.example.com', 'mobile' => '9812345672', 'pan' => 'AAAFS1234K', 'dob' => '2012-06-01',
+        ]);
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+        $this->getJson("/api/v1/filings/$id", $h)->assertJsonPath('data.itr_form', 'ITR-5');
+
+        // a firm cannot pick a company tax regime
+        $this->putJson("/api/v1/filings/$id/business/profile", ['regime' => '115BAA', 'city' => 'Jaipur', 'state' => 'Rajasthan', 'pincode' => '302001', 'address' => 'MI Road'], $h)
+            ->assertOk()->assertJsonPath('data.business.profile.regime', 'normal');
+        $this->postJson("/api/v1/filings/$id/steps/1/complete", [], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/manual", ['type' => 'financials', 'data' => ['revenue' => 20000000, 'employee' => 6000000, 'materials' => 7000000, 'depreciation' => 800000, 'otherExpenses' => 2500000]], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/form26as/not-applicable", [], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/documents/ais/not-applicable", [], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/steps/2/complete", [], $h)->assertOk();
+        $this->postJson("/api/v1/filings/$id/steps/3/complete", [], $h)->assertOk();
+
+        $this->putJson("/api/v1/filings/$id/business/partners", ['items' => [['name' => 'X', 'share' => 120]]], $h)->assertStatus(422);
+        $this->putJson("/api/v1/filings/$id/business/partners", ['items' => [
+            ['name' => 'A Sharma', 'share' => 60, 'capital' => 2000000, 'interest' => 300000, 'remuneration' => 1200000],
+            ['name' => 'B Sharma', 'share' => 40, 'remuneration' => 600000],
+        ]], $h)->assertOk()->assertJsonPath('data.result.business.partners.interest_disallowed', 60000);
+    }
+}

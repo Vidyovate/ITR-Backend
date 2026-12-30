@@ -22,6 +22,7 @@ class DeductionController extends Controller
     public function show(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $cmp = $this->filings->compare($filing);
         $old = $cmp['old']['deduction_detail'];
         $new = $cmp['new']['deduction_detail'];
@@ -45,6 +46,7 @@ class DeductionController extends Controller
     public function update(Request $request, Filing $filing)
     {
         $this->own($request, $filing);
+        $this->individualOnly($filing);
         $this->filings->ensureUnlocked($filing, 4);
         $m = self::MONEY;
         $v = $request->validate([

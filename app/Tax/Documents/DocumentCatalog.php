@@ -160,7 +160,87 @@ class DocumentCatalog
                 'where' => ['en' => 'gst.gov.in → Returns → Annual summary', 'hi' => 'gst.gov.in → Returns → वार्षिक सारांश'],
                 'fields' => ['gstin' => ['gstin', 'GSTIN', 'GSTIN'], 'turnover' => ['money', 'Taxable turnover (GST)', 'टैक्सेबल टर्नओवर (GST)']],
             ],
+
+            // ---------------- companies (ITR-6) and firms / LLPs (ITR-5) ----------------
+            'financials' => [
+                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'icon' => '📒', 'group' => 'business',
+                'name' => ['en' => 'Audited financial statements (Balance Sheet + P&L)', 'hi' => 'ऑडिटेड वित्तीय विवरण (बैलेंस शीट + P&L)'],
+                'what' => ['en' => 'The audited Balance Sheet and Statement of Profit & Loss for the year, with notes. The whole return starts from the profit in these accounts.', 'hi' => 'साल की ऑडिटेड बैलेंस शीट और लाभ-हानि खाता, नोट्स सहित। पूरा रिटर्न इसी के लाभ से शुरू होता है।'],
+                'where' => ['en' => 'From your auditor / accountant (PDF or Excel)', 'hi' => 'अपने ऑडिटर / अकाउंटेंट से (PDF या Excel)'],
+                'fields' => [
+                    'revenue' => ['money', 'Revenue from operations', 'संचालन से आय'], 'otherIncome' => ['money', 'Other income', 'अन्य आय'],
+                    'materials' => ['money', 'Cost of materials consumed', 'उपयोग की गई सामग्री की लागत'], 'purchases' => ['money', 'Purchases of stock-in-trade', 'स्टॉक-इन-ट्रेड की खरीद'],
+                    'inventoryChange' => ['money', 'Changes in inventories', 'इन्वेंटरी में बदलाव'], 'employee' => ['money', 'Employee benefits expense', 'कर्मचारी खर्च'],
+                    'finance' => ['money', 'Finance costs', 'वित्त लागत (ब्याज)'], 'depreciation' => ['money', 'Depreciation and amortisation', 'डेप्रिसिएशन'],
+                    'otherExpenses' => ['money', 'Other expenses', 'अन्य खर्च'], 'pbt' => ['money', 'Profit before tax', 'कर-पूर्व लाभ'],
+                    'taxCurrent' => ['money', 'Current tax', 'चालू टैक्स'], 'taxDeferred' => ['money', 'Deferred tax', 'डेफ़र्ड टैक्स'],
+                    'pat' => ['money', 'Profit after tax', 'कर-पश्चात लाभ'],
+                    'shareCapital' => ['money', 'Share capital / partners\' capital', 'शेयर पूँजी / पार्टनर पूँजी'], 'reserves' => ['money', 'Reserves and surplus', 'रिज़र्व और सरप्लस'],
+                    'ltBorrowings' => ['money', 'Long-term borrowings', 'दीर्घकालीन उधार'], 'stBorrowings' => ['money', 'Short-term borrowings', 'अल्पकालीन उधार'],
+                    'tradePayables' => ['money', 'Trade payables', 'ट्रेड पेयेबल्स (लेनदार)'], 'otherLiabilities' => ['money', 'Other current liabilities', 'अन्य चालू देनदारियाँ'],
+                    'provisions' => ['money', 'Provisions', 'प्रोविज़न'],
+                    'ppe' => ['money', 'Property, plant & equipment', 'प्रॉपर्टी, प्लांट व उपकरण'], 'cwip' => ['money', 'Capital work-in-progress', 'कैपिटल वर्क-इन-प्रोग्रेस'],
+                    'intangibles' => ['money', 'Intangible assets', 'अमूर्त संपत्ति'], 'investments' => ['money', 'Investments', 'निवेश'],
+                    'inventories' => ['money', 'Inventories', 'इन्वेंटरी (स्टॉक)'], 'receivables' => ['money', 'Trade receivables', 'ट्रेड रिसीवेबल्स (देनदार)'],
+                    'cash' => ['money', 'Cash and bank balances', 'नकद और बैंक बैलेंस'], 'loansAdvances' => ['money', 'Loans and advances', 'ऋण और अग्रिम'],
+                    'otherAssets' => ['money', 'Other current assets', 'अन्य चालू संपत्ति'], 'totalAssets' => ['money', 'Total assets', 'कुल संपत्ति'],
+                ],
+            ],
+            'taxaudit' => [
+                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'icon' => '🧑‍💼', 'group' => 'business',
+                'name' => ['en' => 'Tax audit report (Form 3CA / 3CB + 3CD)', 'hi' => 'टैक्स ऑडिट रिपोर्ट (फॉर्म 3CA / 3CB + 3CD)'],
+                'what' => ['en' => 'Filed by your tax auditor on the portal before the return. It lists the disallowances (TDS not deducted, cash payments, unpaid GST/PF…) the return must show.', 'hi' => 'आपका टैक्स ऑडिटर रिटर्न से पहले पोर्टल पर फाइल करता है। इसमें वे अस्वीकार्य खर्च होते हैं (TDS न कटा, कैश भुगतान, बकाया GST/PF…) जो रिटर्न में दिखाने होते हैं।'],
+                'where' => ['en' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → Form 3CD', 'hi' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → फॉर्म 3CD'],
+                'fields' => [
+                    'auditDate' => ['date', 'Date of audit report', 'ऑडिट रिपोर्ट की तारीख'], 'udin' => ['text', 'UDIN', 'UDIN'],
+                    'ackNo' => ['text', 'Acknowledgement number', 'पावती संख्या'],
+                    'turnover' => ['money', 'Turnover / gross receipts (clause 40)', 'टर्नओवर (क्लॉज़ 40)'],
+                    'tdsDefaultExpense' => ['money', 'Expenses where TDS was not deducted / paid (clause 21b)', 'वे खर्च जिन पर TDS नहीं कटा / जमा हुआ (क्लॉज़ 21b)'],
+                    'cashPaymentsOverLimit' => ['money', 'Cash payments above ₹10,000 (40A(3), clause 21d)', '₹10,000 से ऊपर कैश भुगतान (40A(3))'],
+                    'unpaid43B' => ['money', 'Statutory dues unpaid till due date (43B, clause 26)', 'देय तिथि तक बकाया सरकारी देय (43B)'],
+                    'msmeInterest' => ['money', 'Interest payable to MSME (clause 22)', 'MSME को देय ब्याज (क्लॉज़ 22)'],
+                    'deemed41' => ['money', 'Deemed income u/s 41 (clause 25)', '41 के तहत माना गया आय'],
+                    'taxDepreciation' => ['money', 'Depreciation allowable (clause 18)', 'स्वीकार्य डेप्रिसिएशन (क्लॉज़ 18)'],
+                ],
+            ],
+            'prevreturn' => [
+                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'icon' => '🗂️', 'group' => 'business',
+                'name' => ['en' => 'Last year\'s ITR / tax computation', 'hi' => 'पिछले साल का ITR / टैक्स कंप्यूटेशन'],
+                'what' => ['en' => 'Needed for losses and unabsorbed depreciation carried forward, closing WDV of assets and MAT credit.', 'hi' => 'आगे ले जाए गए घाटे, अनएब्ज़ॉर्ब्ड डेप्रिसिएशन, संपत्तियों का क्लोज़िंग WDV और MAT क्रेडिट के लिए।'],
+                'where' => ['en' => 'incometax.gov.in → e-File → Income Tax Returns → View filed returns', 'hi' => 'incometax.gov.in → e-File → Income Tax Returns → View filed returns'],
+                'fields' => [
+                    'bfBusinessLoss' => ['money', 'Business loss carried forward', 'आगे ले जाया गया बिज़नेस घाटा'],
+                    'unabsorbedDepreciation' => ['money', 'Unabsorbed depreciation', 'अनएब्ज़ॉर्ब्ड डेप्रिसिएशन'],
+                    'matCredit' => ['money', 'MAT / AMT credit carried forward', 'आगे ले जाया गया MAT / AMT क्रेडिट'],
+                    'closingWdv' => ['money', 'Closing WDV of all assets', 'सभी संपत्तियों का क्लोज़िंग WDV'],
+                ],
+            ],
+            'partnerdeed' => [
+                'multiple' => true, 'kinds' => ['firm'],
+                'icon' => '🤝', 'group' => 'business',
+                'name' => ['en' => 'Partnership deed / LLP agreement', 'hi' => 'पार्टनरशिप डीड / LLP एग्रीमेंट'],
+                'what' => ['en' => 'Partners\' remuneration and interest are allowed only if the deed authorises them (section 40(b)).', 'hi' => 'पार्टनर का पारिश्रमिक और ब्याज तभी मान्य है जब डीड में लिखा हो (धारा 40(b))।'],
+                'where' => ['en' => 'The firm\'s records', 'hi' => 'फर्म के रिकॉर्ड'],
+                'fields' => [
+                    'interestRate' => ['percent', 'Interest on capital (% per year)', 'पूँजी पर ब्याज (% सालाना)'],
+                    'remunerationAuthorised' => ['bool', 'Remuneration to working partners authorised', 'कार्यरत पार्टनर का पारिश्रमिक अधिकृत'],
+                ],
+            ],
         ];
+    }
+
+    /** Which kinds of taxpayer see a document (individual | company | firm). */
+    public static function kinds(string $id): array
+    {
+        $d = self::get($id);
+        if (isset($d['kinds'])) {
+            return $d['kinds'];
+        }
+
+        return in_array($id, ['form26as', 'ais', 'tis', 'gst'], true) ? ['individual', 'company', 'firm'] : ['individual'];
     }
 
     public static function ids(): array
@@ -176,6 +256,13 @@ class DocumentCatalog
     /** Is the document shown for these answers? */
     public static function visible(string $id, array $a): bool
     {
+        $kind = $a['_kind'] ?? 'individual';
+        if (!in_array($kind, self::kinds($id), true)) {
+            return false;
+        }
+        if ($kind !== 'individual') {
+            return true;
+        }
         $biz = $a['business'] ?? 'none';
 
         return match ($id) {
@@ -192,6 +279,13 @@ class DocumentCatalog
     /** Is the document required (blocking) for these answers? */
     public static function required(string $id, array $a): bool
     {
+        $kind = $a['_kind'] ?? 'individual';
+        if (!in_array($kind, self::kinds($id), true)) {
+            return false;
+        }
+        if ($kind !== 'individual') {
+            return in_array($id, ['financials', 'form26as', 'ais'], true) || ($id === 'taxaudit' && !empty($a['audit']));
+        }
         $biz = $a['business'] ?? 'none';
 
         return match ($id) {
