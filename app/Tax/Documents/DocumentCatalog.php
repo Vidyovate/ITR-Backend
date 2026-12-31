@@ -169,7 +169,10 @@ class DocumentCatalog
                 'what' => ['en' => 'The audited Balance Sheet and Statement of Profit & Loss for the year, with notes. The whole return starts from the profit in these accounts.', 'hi' => 'साल की ऑडिटेड बैलेंस शीट और लाभ-हानि खाता, नोट्स सहित। पूरा रिटर्न इसी के लाभ से शुरू होता है।'],
                 'where' => ['en' => 'From your auditor / accountant (PDF or Excel)', 'hi' => 'अपने ऑडिटर / अकाउंटेंट से (PDF या Excel)'],
                 'fields' => [
-                    'revenue' => ['money', 'Revenue from operations', 'संचालन से आय'], 'otherIncome' => ['money', 'Other income', 'अन्य आय'],
+                    'revenue' => ['money', 'Revenue from operations', 'संचालन से आय'], 'interestIncome' => ['money', 'Other income — interest', 'अन्य आय — ब्याज'],
+                    'dividendIncome' => ['money', 'Other income — dividend', 'अन्य आय — डिविडेंड'], 'rentIncome' => ['money', 'Other income — rent', 'अन्य आय — किराया'],
+                    'gainsIncome' => ['money', 'Other income — profit on sale of assets / investments', 'अन्य आय — संपत्ति / निवेश बिक्री पर लाभ'],
+                    'otherIncome' => ['money', 'Other income — anything else', 'अन्य आय — बाकी सब'],
                     'materials' => ['money', 'Cost of materials consumed', 'उपयोग की गई सामग्री की लागत'], 'purchases' => ['money', 'Purchases of stock-in-trade', 'स्टॉक-इन-ट्रेड की खरीद'],
                     'inventoryChange' => ['money', 'Changes in inventories', 'इन्वेंटरी में बदलाव'], 'employee' => ['money', 'Employee benefits expense', 'कर्मचारी खर्च'],
                     'finance' => ['money', 'Finance costs', 'वित्त लागत (ब्याज)'], 'depreciation' => ['money', 'Depreciation and amortisation', 'डेप्रिसिएशन'],
@@ -355,6 +358,19 @@ class DocumentCatalog
     public static function describe(string $id, array $answers = []): array
     {
         $d = self::get($id);
+        $corp = ($answers['_kind'] ?? 'individual') !== 'individual';
+        if ($corp) {
+            // companies / firms: no salary, and PDF passwords use the date of incorporation / formation
+            if ($id === 'ais') {
+                unset($d['fields']['salary']);
+                $d['what'] = ['en' => 'Everything the tax department knows about the entity — bank interest, dividends, receipts on which TDS was deducted, share/MF sales, GST turnover. Mismatches with the return can trigger a notice.', 'hi' => 'संस्था के बारे में विभाग के पास जो कुछ है — बैंक ब्याज, डिविडेंड, TDS वाली प्राप्तियाँ, शेयर/MF बिक्री, GST टर्नओवर। रिटर्न से मेल न खाने पर नोटिस आ सकता है।'];
+                $d['password_hint'] = ['en' => 'PDF password: PAN in lowercase + date of incorporation / formation as DDMMYYYY (e.g. abcde1234f01042015)', 'hi' => 'PDF पासवर्ड: PAN छोटे अक्षरों में + निगमन / गठन की तारीख DDMMYYYY (जैसे abcde1234f01042015)'];
+            }
+            if ($id === 'form26as') {
+                $d['password_hint'] = ['en' => 'PDF password is the date of incorporation / formation as DDMMYYYY', 'hi' => 'PDF पासवर्ड निगमन / गठन की तारीख DDMMYYYY है'];
+                unset($d['fields']['tdsSalary']);
+            }
+        }
         $fields = [];
         foreach ($d['fields'] as $k => [$type, $en, $hi]) {
             $fields[] = ['key' => $k, 'type' => $type, 'label' => ['en' => $en, 'hi' => $hi]];

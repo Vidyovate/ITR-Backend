@@ -58,6 +58,12 @@ class CorporateController extends Controller
                 'depreciation_blocks' => collect($rules['depreciation_blocks'])->map(fn ($d, $k) => ['key' => $k, 'rate' => $d['rate'], 'group' => $d['group'], 'label' => $d['label'], 'additional' => $d['additional']])->values(),
                 'deductions' => collect($rules['deductions'])->filter(fn ($d) => $d[$filing->kind] ?? false)->keys()->values(),
                 'due_date' => $this->corp->dueDate($filing, $b),
+                // depreciation allowable as per the tax audit report (3CD clause 18), to check the blocks against
+                'depreciation_3cd' => (function () use ($filing) {
+                    $ta = $filing->aggregatedDocs()['taxaudit'] ?? null;
+
+                    return in_array($ta['status'] ?? null, ['extracted', 'confirmed'], true) ? (float) ($ta['data']['taxDepreciation'] ?? 0) : 0;
+                })(),
                 'steps' => collect(CorporateDefaults::STEPS)->map(fn ($k, $n) => ['step' => $n, 'key' => $k, 'name' => CorporateDefaults::STEP_NAMES[$k]])->values(),
             ],
         ];

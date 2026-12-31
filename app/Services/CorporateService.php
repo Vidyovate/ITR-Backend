@@ -85,6 +85,10 @@ class CorporateService
         if ($filing->kind !== 'company' || !($b['profile']['domestic'] ?? true) || ($b['profile']['regime'] ?? 'normal') !== 'normal' || !empty($b['profile']['regimeOptedEarlier'])) {
             return null;
         }
+        // 115BAA can be opted only in a return filed by the due date u/s 139(1) — no point comparing in a belated return
+        if (in_array($this->status($filing, $b), ['belated', 'closed'], true)) {
+            return null;
+        }
 
         return $this->compute($filing, '115BAA', $b);
     }
@@ -202,7 +206,8 @@ class CorporateService
         'financials' => [
             'revenue' => 'pl.revenue', 'materials' => 'pl.materials', 'purchases' => 'pl.purchases', 'inventoryChange' => 'pl.inventoryChange',
             'employee' => 'pl.employee', 'finance' => 'pl.finance', 'depreciation' => 'pl.depreciation', 'otherExpenses' => 'pl.otherExpenses',
-            'otherIncome' => 'pl.otherIncomeBusiness', 'taxCurrent' => 'pl.taxCurrent', 'taxDeferred' => 'pl.taxDeferred',
+            'interestIncome' => 'pl.otherIncomeInterest', 'dividendIncome' => 'pl.otherIncomeDividend', 'rentIncome' => 'pl.otherIncomeRent',
+            'gainsIncome' => 'pl.otherIncomeGains', 'otherIncome' => 'pl.otherIncomeBusiness', 'taxCurrent' => 'pl.taxCurrent', 'taxDeferred' => 'pl.taxDeferred',
             'shareCapital' => 'bs.shareCapital', 'reserves' => 'bs.reserves', 'ltBorrowings' => 'bs.ltBorrowings', 'stBorrowings' => 'bs.stBorrowings',
             'tradePayables' => 'bs.tradePayables', 'otherLiabilities' => 'bs.otherLiabilities', 'provisions' => 'bs.provisions',
             'ppe' => 'bs.ppe', 'cwip' => 'bs.cwip', 'intangibles' => 'bs.intangibles', 'investments' => 'bs.investments', 'inventories' => 'bs.inventories',

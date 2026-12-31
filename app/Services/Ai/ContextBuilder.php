@@ -114,7 +114,7 @@ class ContextBuilder
                 'normal_tax' => $res['normal']['total'],
                 'rate' => $res['normal']['rate'],
                 'alternate' => array_intersect_key($res['alternate'], array_flip(['type', 'applicable', 'book_profit', 'adjusted_total_income', 'total', 'credit_created', 'credit_used', 'credit_carry_forward'])),
-                'baa_tax' => $baa ? $baa['tax_liability'] : null,
+                'baa_tax' => $baa ? $baa['net_tax_liability'] : null,
                 'carry_forward' => $res['set_off']['carry_forward'],
             ],
             'business' => null,

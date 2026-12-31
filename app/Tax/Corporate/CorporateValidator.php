@@ -103,6 +103,11 @@ class CorporateValidator
                 $this->add('regime', 'error', 'profile', $b_('Section 115BAA option', '115BAA विकल्प'),
                     $b_('You said the company opted for 115BAA / 115BAB in an earlier year. That option cannot be withdrawn — select it again.', 'आपने बताया कि कंपनी ने पहले 115BAA / 115BAB चुना था। यह विकल्प वापस नहीं लिया जा सकता — उसे फिर से चुनें।'),
                     $b_('Section 115BAA(5): once exercised, the option applies to all later years and cannot be withdrawn.', 'धारा 115BAA(5): एक बार चुना गया विकल्प आगे के सभी वर्षों पर लागू रहता है और वापस नहीं लिया जा सकता।'), 'regime');
+            } elseif ($regime !== 'normal' && empty($p['regimeOptedEarlier']) && in_array($status, ['belated', 'closed'], true)
+                && (trim((string) ($p['regimeFormDate'] ?? '')) === '' || (string) $p['regimeFormDate'] > (string) $due)) {
+                $this->add('regime', 'warn', 'profile', $b_("Section $regime in a belated return", "देरी से रिटर्न में धारा $regime"),
+                    $b_("The $regime option has to be exercised (Form " . (['115BAA' => '10-IC', '115BAB' => '10-ID', '115BA' => '10-IB'][$regime] ?? '10-IC') . ") on or before the due date ($due). It cannot be chosen for the first time in a belated return unless the form was filed in time — otherwise use normal provisions.", "$regime विकल्प (फॉर्म " . (['115BAA' => '10-IC', '115BAB' => '10-ID', '115BA' => '10-IB'][$regime] ?? '10-IC') . ") देय तिथि ($due) तक चुनना होता है। फॉर्म समय पर न भरा हो तो देरी से रिटर्न में इसे पहली बार नहीं चुना जा सकता — तब सामान्य प्रावधान चुनें।"),
+                    $b_('Section 115BAA(5) / 115BAB(7): the option must be exercised on or before the due date u/s 139(1).', 'धारा 115BAA(5) / 115BAB(7): विकल्प धारा 139(1) की देय तिथि तक चुनना ज़रूरी है।'), 'regime');
             } elseif ($regime !== 'normal' && empty($p['regimeOptedEarlier']) && trim((string) ($p['regimeFormAck'] ?? '')) === '') {
                 $form = ['115BAA' => '10-IC', '115BAB' => '10-ID', '115BA' => '10-IB'][$regime] ?? '10-IC';
                 $this->add('regime', 'warn', 'profile', $b_("Form $form", "फॉर्म $form"),
@@ -171,10 +176,33 @@ class CorporateValidator
         }
 
         // ---------------- 4. business income ----------------
-        if (N::n($pl['depreciation'] ?? 0) > 0 && $res['depreciation']['total'] <= 0) {
+        $dep3cd = N::pos(($d('taxaudit') ?? [])['taxDepreciation'] ?? 0);
+        $taxDep = $res['depreciation']['total'];
+        if ($taxDep <= 0 && ($dep3cd > 0 || N::n($pl['depreciation'] ?? 0) > 0)) {
             $this->add('depreciation', 'warn', 'business', $b_('Tax depreciation', 'टैक्स डेप्रिसिएशन'),
-                $b_('Depreciation is charged in the books, but no asset blocks are entered, so no depreciation is allowed under the Income-tax Act. Add the blocks (WDV, additions, sales).', 'बुक्स में डेप्रिसिएशन है, पर कोई एसेट ब्लॉक नहीं भरा, इसलिए टैक्स डेप्रिसिएशन शून्य है। ब्लॉक (WDV, खरीद, बिक्री) जोड़ें।'), null, 'depreciation');
+                $dep3cd > 0
+                    ? $b_('The tax audit report (3CD clause 18) allows depreciation of ' . $inr($dep3cd) . ', but no asset blocks are entered, so the return claims no depreciation and income is overstated. Add the blocks (opening WDV, additions, sales) in step 4.', 'टैक्स ऑडिट रिपोर्ट (3CD क्लॉज़ 18) में ' . $inr($dep3cd) . ' डेप्रिसिएशन स्वीकार्य है, पर कोई एसेट ब्लॉक नहीं भरा, इसलिए रिटर्न में डेप्रिसिएशन शून्य है और आय ज़्यादा दिख रही है। चरण 4 में ब्लॉक (प्रारंभिक WDV, खरीद, बिक्री) जोड़ें।')
+                    : $b_('Depreciation is charged in the books, but no asset blocks are entered, so no depreciation is allowed under the Income-tax Act. Add the blocks (WDV, additions, sales).', 'बुक्स में डेप्रिसिएशन है, पर कोई एसेट ब्लॉक नहीं भरा, इसलिए टैक्स डेप्रिसिएशन शून्य है। ब्लॉक (WDV, खरीद, बिक्री) जोड़ें।'),
+                null, 'depreciation');
+        } elseif ($dep3cd > 0 && abs($taxDep - $dep3cd) > max(1000, $dep3cd * 0.01)) {
+            $this->add('depreciation', 'warn', 'business', $b_('Tax depreciation ↔ tax audit', 'टैक्स डेप्रिसिएशन ↔ टैक्स ऑडिट'),
+                $b_('Depreciation worked out from the blocks is ' . $inr($taxDep) . ', but the tax audit report (3CD clause 18) shows ' . $inr($dep3cd) . '. Check the opening WDV, additions and sales.', 'ब्लॉक से निकला डेप्रिसिएशन ' . $inr($taxDep) . ' है, पर टैक्स ऑडिट रिपोर्ट (3CD क्लॉज़ 18) में ' . $inr($dep3cd) . ' है। प्रारंभिक WDV, खरीद और बिक्री जाँचें।'),
+                $b_('The department compares the return with Form 3CD; a difference can lead to an adjustment.', 'विभाग रिटर्न को फॉर्म 3CD से मिलाता है; अंतर पर एडजस्टमेंट हो सकता है।'), 'depreciation');
+        } elseif ($dep3cd > 0) {
+            $this->add('depreciation', 'pass', 'business', $b_('Tax depreciation ↔ tax audit', 'टैक्स डेप्रिसिएशन ↔ टैक्स ऑडिट'), $b_('Depreciation ' . $inr($taxDep) . ' matches the tax audit report.', 'डेप्रिसिएशन ' . $inr($taxDep) . ' टैक्स ऑडिट रिपोर्ट से मेल खाता है।'));
         }
+
+        // P&L "other income" kept as business income while AIS shows interest / dividend: probably counted twice
+        $aisDoc = $d('ais') ?? [];
+        $aisInt = N::pos($aisDoc['savingsInterest'] ?? 0) + N::pos($aisDoc['fdInterest'] ?? 0) + N::pos($aisDoc['dividend'] ?? 0);
+        $plBizOther = N::pos($pl['otherIncomeBusiness'] ?? 0);
+        $plSplit = N::pos($pl['otherIncomeInterest'] ?? 0) + N::pos($pl['otherIncomeDividend'] ?? 0);
+        if ($aisInt > 1000 && $plBizOther > 1000 && $plSplit + 1000 < $aisInt) {
+            $this->add('other_income_split', 'warn', 'financials', $b_('Other income in the P&L', 'P&L की अन्य आय'),
+                $b_('The P&L shows other business income of ' . $inr($plBizOther) . ' and AIS shows interest / dividend of ' . $inr($aisInt) . '. If the interest / dividend is part of that other income, move it to "Interest income" / "Dividend income" in step 3 — otherwise it is taxed twice (once as business income and again under other sources).', 'P&L में अन्य बिज़नेस आय ' . $inr($plBizOther) . ' है और AIS में ब्याज / डिविडेंड ' . $inr($aisInt) . ' है। अगर यह ब्याज / डिविडेंड उसी अन्य आय में शामिल है, तो चरण 3 में इसे "ब्याज आय" / "डिविडेंड आय" में डालें — नहीं तो इस पर दो बार टैक्स लगेगा (बिज़नेस आय में और अन्य स्रोत में)।'),
+                null, 'pl.otherIncomeInterest');
+        }
+
         if ($ta = $d('taxaudit')) {
             $a = (array) $b['adjustments'];
             $gaps = [];
@@ -253,11 +281,14 @@ class CorporateValidator
         if ($firm && $alt['applicable']) {
             $this->add('amt', 'warn', 'tax', $b_('AMT applies', 'AMT लागू'), $b_('Alternate minimum tax u/s 115JC (' . $inr($alt['total']) . ') is higher than normal tax, so AMT is payable. Credit of ' . $inr($alt['credit_created']) . ' is carried forward.', '115JC का AMT (' . $inr($alt['total']) . ') सामान्य टैक्स से ज़्यादा है, इसलिए AMT देना होगा। ' . $inr($alt['credit_created']) . ' का क्रेडिट आगे जाएगा।'));
         }
-        if (!empty($ctx['baa']) && ($p['regime'] ?? 'normal') === 'normal' && empty($p['regimeOptedEarlier'])) {
-            $save = $res['tax_liability'] - $ctx['baa']['tax_liability'];
+        // the 115BAA option can be exercised only in a return filed by the due date u/s 139(1) (s. 115BAA(5))
+        $canOpt = !in_array($status, ['belated', 'closed'], true);
+        if ($canOpt && !empty($ctx['baa']) && ($p['regime'] ?? 'normal') === 'normal' && empty($p['regimeOptedEarlier'])) {
+            // compare what is actually payable: normal/MAT tax after MAT credit vs 115BAA (no MAT credit)
+            $save = $res['net_tax_liability'] - $ctx['baa']['net_tax_liability'];
             if ($save > 0) {
                 $this->add('baa_cheaper', 'warn', 'tax', $b_('Section 115BAA could save tax', '115BAA से टैक्स बच सकता है'),
-                    $b_('Under 115BAA (22% + 10% surcharge, no MAT) the tax would be ' . $inr($ctx['baa']['tax_liability']) . ' — about ' . $inr($save) . ' less. The option needs Form 10-IC by the due date and can never be withdrawn; MAT credit and some deductions are lost. Discuss with your CA.', '115BAA (22% + 10% सरचार्ज, MAT नहीं) में टैक्स ' . $inr($ctx['baa']['tax_liability']) . ' होगा — लगभग ' . $inr($save) . ' कम। इसके लिए देय तिथि तक फॉर्म 10-IC चाहिए और यह विकल्प कभी वापस नहीं होता; MAT क्रेडिट और कुछ कटौतियाँ खत्म हो जाती हैं। अपने CA से चर्चा करें।'), null, 'regime');
+                    $b_('Under 115BAA (22% + 10% surcharge, no MAT) the tax would be ' . $inr($ctx['baa']['net_tax_liability']) . ' instead of ' . $inr($res['net_tax_liability']) . ' — about ' . $inr($save) . ' less. The option needs Form 10-IC by the due date and can never be withdrawn; MAT credit and some deductions are lost. Discuss with your CA.', '115BAA (22% + 10% सरचार्ज, MAT नहीं) में टैक्स ' . $inr($res['net_tax_liability']) . ' की जगह ' . $inr($ctx['baa']['net_tax_liability']) . ' होगा — लगभग ' . $inr($save) . ' कम। इसके लिए देय तिथि तक फॉर्म 10-IC चाहिए और यह विकल्प कभी वापस नहीं होता; MAT क्रेडिट और कुछ कटौतियाँ खत्म हो जाती हैं। अपने CA से चर्चा करें।'), null, 'regime');
             }
         }
         $tdsDoc = $d('form26as');

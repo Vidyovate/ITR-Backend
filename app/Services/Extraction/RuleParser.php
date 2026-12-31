@@ -68,6 +68,10 @@ class RuleParser
         'financials' => [
             'revenue' => ['/revenue\s+from\s+operations|income\s+from\s+operations|sales\s*\(net\)/i'],
             'otherIncome' => ['/^\s*(ii\.?\s*)?other\s+income/im'],
+            'interestIncome' => ['/interest\s+income|interest\s+(received\s+)?on\s+(fixed\s+|bank\s+)?deposits?|interest\s+from\s+banks?/i'],
+            'dividendIncome' => ['/dividend\s+income|dividends?\s+received/i'],
+            'rentIncome' => ['/rent(al)?\s+income|rent\s+received/i'],
+            'gainsIncome' => ['/(net\s+)?(profit|gain)\s+on\s+(sale|disposal)\s+of\s+(property|fixed\s+assets|investments|assets)/i'],
             'materials' => ['/cost\s+of\s+materials?\s+consumed/i'],
             'purchases' => ['/purchases?\s+of\s+stock.in.trade|purchases?\s+of\s+traded\s+goods/i'],
             'inventoryChange' => ['/changes?\s+in\s+inventor/i'],
@@ -160,12 +164,24 @@ class RuleParser
         if ($type === 'taxaudit' && preg_match('/\bUDIN\W*([0-9]{8}[A-Z0-9]{10})\b/i', $text, $m)) {
             $data['udin'] = strtoupper($m[1]);
         }
+        if ($type === 'financials' && !empty($data['otherIncome'])) {
+            // "Other income" in the P&L is a total; keep only the part not already split out
+            $split = 0;
+            foreach (['interestIncome', 'dividendIncome', 'rentIncome', 'gainsIncome'] as $k) {
+                $split += (float) ($data[$k] ?? 0);
+            }
+            if ($split > 0 && $split <= (float) $data['otherIncome']) {
+                $data['otherIncomeTotal'] = (float) $data['otherIncome'];
+                $data['otherIncome'] = (float) $data['otherIncome'] - $split;
+            }
+        }
         if ($type === 'financials' && empty($data['pbt']) && !empty($data['revenue'])) {
             $exp = 0;
             foreach (['materials', 'purchases', 'inventoryChange', 'employee', 'finance', 'depreciation', 'otherExpenses'] as $k) {
                 $exp += (float) ($data[$k] ?? 0);
             }
-            $data['pbt'] = $data['revenue'] + ($data['otherIncome'] ?? 0) - $exp;
+            $other = $data['otherIncomeTotal'] ?? (($data['otherIncome'] ?? 0) + ($data['interestIncome'] ?? 0) + ($data['dividendIncome'] ?? 0) + ($data['rentIncome'] ?? 0) + ($data['gainsIncome'] ?? 0));
+            $data['pbt'] = $data['revenue'] + $other - $exp;
         }
         if ($type === 'gst' && preg_match('/\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b/', $text, $m)) {
             $data['gstin'] = $m[1];
