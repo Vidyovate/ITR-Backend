@@ -31,6 +31,19 @@ class TaxCalculator
     // ---------------------------------------------------------------------
 
     /** Age completed on 31 March of the FY (a person born on 1 April is treated as a year older, as per the utility). */
+    /** Deductions an HUF cannot claim (they are for individuals only) are dropped before computing. */
+    public const HUF_NOT_ALLOWED = ['epf', 'tuitionFees', 'ssy', 'ccc80', 'ccd1', 'ccd1b', 'ccd2', 'cch80', 'e80', 'u80', 'gg80Rent',
+        'd80Parents', 'd80PreventiveParents', 'parentsSenior', 'eea80', 'eeb80'];
+
+    public static function hufDeductions(array $d): array
+    {
+        foreach (self::HUF_NOT_ALLOWED as $k) {
+            unset($d[$k]);
+        }
+
+        return $d;
+    }
+
     public static function ageOnFyEnd(?string $dob, string $yearEnd): int
     {
         if (!$dob || strtotime($dob) === false) {
@@ -108,14 +121,16 @@ class TaxCalculator
         $p = (array) ($f['personal'] ?? []);
         $inc = (array) ($f['income'] ?? []);
         $answers = (array) ($f['answers'] ?? []);
-        $age = self::ageOnFyEnd($p['dob'] ?? null, $Y['year_end']);
+        // HUF: same slabs as an individual below 60, but no salary, no 87A rebate and no individual-only deductions
+        $huf = ($f['kind'] ?? 'individual') === 'huf';
+        $age = $huf ? 0 : self::ageOnFyEnd($p['dob'] ?? null, $Y['year_end']);
         $residency = self::residency($p);
         $resident = $residency !== 'nri';           // RNOR is resident for slabs / rebate
         $notes = [];
 
         // ---------------- Salary ----------------
-        $s = (array) ($inc['salary'] ?? []);
-        $hasSalary = !empty($answers['salary']) || N::pos($s['gross'] ?? 0) > 0;
+        $s = $huf ? [] : (array) ($inc['salary'] ?? []);
+        $hasSalary = !$huf && (!empty($answers['salary']) || N::pos($s['gross'] ?? 0) > 0);
         $gross = N::pos($s['gross'] ?? 0);
         $perq = N::pos($s['perquisites'] ?? 0);
         $basic = N::pos($s['basic'] ?? 0);
@@ -218,7 +233,11 @@ class TaxCalculator
         $gti = $normalGross + $specialTotal;
 
         // ---------------- Deductions (Chapter VI-A) ----------------
-        $ded = DeductionCalculator::compute((array) ($f['deductions'] ?? []), [
+        $dedIn = (array) ($f['deductions'] ?? []);
+        if ($huf) {
+            $dedIn = self::hufDeductions($dedIn);
+        }
+        $ded = DeductionCalculator::compute($dedIn, [
             'age' => $age, 'resident' => $resident, 'regime' => $regime,
             'gti_normal' => $normalGross, 'salary_base_80ccd' => $salaryBase80ccd, 'has_salary' => $hasSalary && $gross > 0,
             'employer_category' => $p['employer_category'] ?? ($s['employerCategory'] ?? 'private'),
@@ -254,7 +273,7 @@ class TaxCalculator
         // ---------------- Rebate 87A (resident individuals) ----------------
         $rebate = 0.0;
         $RB = $R['rebate_87a'][$regime];
-        if ($resident) {
+        if ($resident && !$huf) {
             if ($isNew) {
                 if ($totalIncome <= $RB['limit']) {
                     $rebate = min($normalTax, $RB['max']);

@@ -39,15 +39,23 @@ class PersonalController extends Controller
         if ($request->filled('pan')) {
             $request->merge(['pan' => strtoupper(trim((string) $request->input('pan')))]);
         }
+        if ($request->filled('kartaPan')) {
+            $request->merge(['kartaPan' => strtoupper(trim((string) $request->input('kartaPan')))]);
+        }
+        $huf = $filing->kind === 'huf';
         if ($request->filled('bank.ifsc')) {
             $bank = (array) $request->input('bank');
             $bank['ifsc'] = strtoupper(trim((string) $bank['ifsc']));
             $request->merge(['bank' => $bank]);
         }
         $v = $request->validate([
-            'name' => ['sometimes', 'string', 'min:2', 'max:125', 'regex:/^[\pL .\'-]+$/u'],
+            'name' => ['sometimes', 'string', 'min:2', 'max:125', $huf ? 'regex:/^[\pL0-9 .,&()\'\/-]+$/u' : 'regex:/^[\pL .\'-]+$/u'],
             'fatherName' => ['sometimes', 'nullable', 'string', 'max:125', 'regex:/^[\pL .\'-]*$/u'],
-            'pan' => ['sometimes', 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/'],
+            'pan' => ['sometimes', $huf ? 'regex:/^[A-Z]{3}H[A-Z][0-9]{4}[A-Z]$/' : 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/'],
+            // HUF: the karta (manager) verifies the return
+            'kartaName' => ['sometimes', 'nullable', 'string', 'max:125', 'regex:/^[\pL .\'-]*$/u'],
+            'kartaPan' => ['sometimes', 'nullable', 'regex:/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/'],
+            'kartaFatherName' => ['sometimes', 'nullable', 'string', 'max:125', 'regex:/^[\pL .\'-]*$/u'],
             'aadhaar' => ['sometimes', 'nullable', 'regex:/^[2-9][0-9]{11}$/'],
             'dob' => ['sometimes', 'date', 'before:today'],
             'gender' => ['sometimes', 'nullable', Rule::in(['M', 'F', 'O', ''])],
@@ -68,6 +76,7 @@ class PersonalController extends Controller
             'bank.accountType' => ['sometimes', Rule::in(['SB', 'CA', 'CC', 'OD', 'NRO', 'OTH'])],
         ], [
             'pan.regex' => 'PAN must look like ABCPE1234F.',
+            'kartaPan.regex' => 'Karta PAN must be an individual PAN (4th letter P), e.g. ABCPE1234F.',
             'name.regex' => 'Name can contain only letters, spaces, dots and hyphens.',
             'fatherName.regex' => 'Name can contain only letters, spaces, dots and hyphens.',
             'bank.ifsc.regex' => 'IFSC must be 11 characters like SBIN0001234.',

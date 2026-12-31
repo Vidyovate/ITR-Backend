@@ -15,6 +15,10 @@ class RuleBasedCa
         'documents' => [['What is Form 16?', 'फॉर्म 16 क्या है?'], ['What is AIS and TIS?', 'AIS और TIS क्या है?'], ['How do I download 26AS?', '26AS कैसे डाउनलोड करें?']],
         'income' => [['Is FD interest taxable?', 'क्या FD ब्याज पर टैक्स लगता है?'], ['How is HRA calculated?', 'HRA कैसे गिना जाता है?'], ['Tax on shares I sold?', 'बेचे गए शेयर पर टैक्स?']],
         'corporate' => [['What is MAT?', 'MAT क्या है?'], ['Should we opt for 115BAA?', 'क्या 115BAA लेना चाहिए?'], ['How is tax depreciation worked out?', 'टैक्स डेप्रिसिएशन कैसे निकलता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
+        'huf' => [['Can an HUF claim the 87A rebate?', 'क्या HUF को 87A छूट मिलती है?'], ['Which deductions can an HUF claim?', 'HUF कौन सी कटौतियाँ ले सकता है?'], ['Old or new regime for our HUF?', 'हमारे HUF के लिए पुरानी या नई व्यवस्था?'], ['What is still missing?', 'अभी क्या बाकी है?']],
+        'aop' => [['How is an AOP taxed (167B)?', 'AOP पर टैक्स कैसे लगता है (167B)?'], ['Old or new regime for us?', 'हमारे लिए पुरानी या नई व्यवस्था?'], ['When does AMT apply?', 'AMT कब लगता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
+        'itr7' => [['What is the 85% application rule?', '85% उपयोग का नियम क्या है?'], ['How do we accumulate income (Form 10)?', 'आय का संचय कैसे करें (फॉर्म 10)?'], ['Are anonymous donations taxed?', 'क्या गुमनाम दान पर टैक्स लगता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
+        'party' => [['What are the 13A conditions?', '13A की शर्तें क्या हैं?'], ['Can we take cash donations?', 'क्या नकद दान ले सकते हैं?'], ['What is the due date?', 'देय तिथि क्या है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
         'firm' => [['What is the 40(b) limit for partners?', 'पार्टनर के लिए 40(b) सीमा क्या है?'], ['When does AMT apply?', 'AMT कब लगता है?'], ['Can our loss be carried forward?', 'क्या हमारा घाटा आगे जा सकता है?'], ['What is still missing?', 'अभी क्या बाकी है?']],
         'business' => [['What is 44ADA?', '44ADA क्या है?'], ['Do I need a tax audit?', 'क्या मुझे टैक्स ऑडिट चाहिए?'], ['Do I have to pay advance tax?', 'क्या एडवांस टैक्स भरना होगा?']],
         'deductions' => [['How can I save more tax?', 'और टैक्स कैसे बचाऊँ?'], ['What is 80C?', '80C क्या है?'], ['What is 80D?', '80D क्या है?']],
@@ -22,6 +26,71 @@ class RuleBasedCa
         'validation' => [['What is still missing?', 'अभी क्या बाकी है?'], ['Will I get a tax notice?', 'क्या मुझे टैक्स नोटिस आएगा?'], ['What is 26AS?', '26AS क्या है?']],
         'summary' => [['What is the last date to file?', 'फाइल करने की अंतिम तारीख क्या है?'], ['How do I upload the JSON?', 'JSON कैसे अपलोड करें?'], ['How do I e-verify?', 'ई-वेरिफ़ाई कैसे करें?']],
     ];
+
+    /** HUF-specific answers. */
+    private function huf(string $q, callable $has): ?array
+    {
+        if ($has('87a', 'rebate', 'रिबेट', 'छूट 87')) {
+            return ['en' => 'No. The 87A rebate (up to ₹60,000 in the new regime) is only for resident individuals. An HUF pays tax at the slab rates without this rebate, so in the new regime tax starts above ₹4 lakh and in the old regime above ₹2.5 lakh.',
+                'hi' => 'नहीं। 87A रिबेट (नई व्यवस्था में ₹60,000 तक) केवल निवासी व्यक्तियों के लिए है। HUF बिना इस रिबेट के स्लैब दरों पर टैक्स देता है, इसलिए नई व्यवस्था में ₹4 लाख और पुरानी में ₹2.5 लाख से ऊपर टैक्स लगता है।'];
+        }
+        if ($has('deduction', 'कटौती', '80c', '80d')) {
+            return ['en' => 'In the old regime an HUF can claim 80C (life insurance of members, ELSS, home-loan principal, 5-year FD…), 80D (health insurance of members), 80DD / 80DDB (dependent member), 80G donations and 80TTA savings interest. Individual-only deductions are not allowed: NPS 80CCD, 80E education loan, 80GG rent, 80U, 80TTB and tuition fees / PF / Sukanya. The new regime allows almost none of these.',
+                'hi' => 'पुरानी व्यवस्था में HUF 80C (सदस्यों का जीवन बीमा, ELSS, होम-लोन मूलधन, 5-वर्ष FD…), 80D (सदस्यों का स्वास्थ्य बीमा), 80DD / 80DDB (आश्रित सदस्य), 80G दान और 80TTA बचत ब्याज ले सकता है। केवल व्यक्तियों वाली कटौतियाँ नहीं मिलतीं: NPS 80CCD, 80E शिक्षा ऋण, 80GG किराया, 80U, 80TTB और ट्यूशन फ़ीस / PF / सुकन्या। नई व्यवस्था में इनमें से लगभग कोई नहीं मिलती।'];
+        }
+        if ($has('salary', 'सैलरी', 'karta', 'कर्ता')) {
+            return ['en' => 'An HUF cannot earn salary — salary belongs to the member who works and goes in that member\'s own return. The karta signs the HUF return with his own (individual) PAN.',
+                'hi' => 'HUF सैलरी नहीं कमा सकता — सैलरी काम करने वाले सदस्य की होती है और उसके अपने रिटर्न में जाती है। HUF का रिटर्न कर्ता अपने (व्यक्तिगत) PAN से सत्यापित करता है।'];
+        }
+
+        return null;
+    }
+
+    /** AOP / BOI / AJP / local authority / ITR-7 answers. */
+    private function entity(string $q, callable $has, array $ctx, callable $inr): ?array
+    {
+        $c = (array) ($ctx['corporate'] ?? []);
+        $e = (array) ($c['exempt'] ?? []);
+        $form = $c['form'] ?? '';
+        if ($form === 'ITR-7' && ($e['regime'] ?? '') === 'sec13A') {
+            if ($has('13a', 'condition', 'शर्त', 'cash', 'नकद', 'exempt', 'छूट')) {
+                return ['en' => 'A registered political party\'s income is exempt u/s 13A only if: books of account are kept, accounts are audited by a CA, contributions above ₹20,000 are reported to the Election Commission, no donation above ₹2,000 is taken in cash (only bank / cheque / electronic), and the return is filed by the due date. If any condition fails, the whole income is taxable.' . (isset($e['exemption_available']) ? ($e['exemption_available'] ? ' All conditions are met in your return.' : ' Your return breaks: ' . implode('; ', array_column($e['conditions_broken'] ?? [], 'en')) . '.') : ''),
+                    'hi' => 'पंजीकृत राजनीतिक दल की आय धारा 13A में तभी कर-मुक्त है जब: खाते रखे गए हों, CA से ऑडिट हो, ₹20,000 से अधिक के योगदान की रिपोर्ट चुनाव आयोग को दी गई हो, ₹2,000 से अधिक का कोई दान नकद न लिया गया हो (केवल बैंक / चेक / इलेक्ट्रॉनिक), और रिटर्न देय तिथि तक भरा जाए। कोई शर्त टूटी तो पूरी आय पर टैक्स लगता है।'];
+            }
+
+            return null;
+        }
+        if ($form === 'ITR-7') {
+            if ($has('85', 'application', 'उपयोग', 'apply', 'spend', 'खर्च')) {
+                return ['en' => 'A trust / institution must apply at least 85% of its income (other than corpus donations) to its objects in India during the year. Up to 15% can be set apart freely; anything more must be accumulated for up to 5 years with Form 10 filed before the due date, otherwise it is taxed at 30% (section 115BBI). Only 85% of donations given to other registered trusts count as application, and spending out of corpus or loans counts only when the corpus is restored or the loan is repaid.' . (isset($e['applied_pct']) ? ' Your application this year: ' . $e['applied_pct'] . '%.' : ''),
+                    'hi' => 'ट्रस्ट / संस्था को साल में अपनी आय (कॉर्पस दान छोड़कर) का कम से कम 85% भारत में अपने उद्देश्यों पर लगाना होता है। 15% तक बिना शर्त अलग रख सकते हैं; इससे ज़्यादा को देय तिथि से पहले फॉर्म 10 भरकर 5 साल तक संचित करना होता है, नहीं तो 30% टैक्स लगता है (धारा 115BBI)। दूसरे पंजीकृत ट्रस्टों को दिए दान का केवल 85% उपयोग माना जाता है, और कॉर्पस या कर्ज़ से खर्च तभी माना जाता है जब कॉर्पस वापस भरा जाए या कर्ज़ चुकाया जाए।' . (isset($e['applied_pct']) ? ' इस साल आपका उपयोग: ' . $e['applied_pct'] . '%।' : '')];
+            }
+            if ($has('form 10', 'accumulat', 'संचय', '11(2)', '9a')) {
+                return ['en' => 'To accumulate income beyond the free 15%: state the purpose and period (up to 5 years) in Form 10, file it before the due date of the return (ideally two months earlier), and invest the amount in section 11(5) modes. If it is not used within the period, the unused part is taxed at 30% in the year after the period ends. Form 9A is for income not received or not applied for valid reasons (deemed application).',
+                    'hi' => 'मुफ़्त 15% से अधिक आय संचित करने के लिए: फॉर्म 10 में उद्देश्य और अवधि (5 साल तक) बताएँ, उसे रिटर्न की देय तिथि से पहले (बेहतर हो दो महीने पहले) भरें, और राशि धारा 11(5) के तरीकों में निवेश करें। अवधि में उपयोग न हो तो बचा हिस्सा अवधि खत्म होने के अगले साल 30% पर कर योग्य होता है। फॉर्म 9A उस आय के लिए है जो मिली नहीं या उचित कारण से उपयोग नहीं हुई (मानित उपयोग)।'];
+            }
+            if ($has('anonymous', 'गुमनाम', '115bbc')) {
+                return ['en' => 'Anonymous donations (no name and address of the donor) are taxed at 30% u/s 115BBC to the extent they exceed the higher of ₹1 lakh or 5% of all donations received. A wholly religious trust is not covered.' . (isset($e['anonymous_taxable']) ? ' In your return: ' . $inr($e['anonymous_taxable']) . ' is taxable.' : ''),
+                    'hi' => 'गुमनाम दान (दाता का नाम-पता नहीं) पर धारा 115BBC में 30% टैक्स लगता है, उस हिस्से पर जो ₹1 लाख या कुल दान के 5% (जो ज़्यादा हो) से अधिक है। पूरी तरह धार्मिक ट्रस्ट पर यह लागू नहीं।' . (isset($e['anonymous_taxable']) ? ' आपके रिटर्न में: ' . $inr($e['anonymous_taxable']) . ' कर योग्य है।' : '')];
+            }
+
+            return null;
+        }
+        $kind = $ctx['kind'] ?? '';
+        if (in_array($kind, ['aop', 'boi'], true) && $has('167b', 'aop', 'boi', 'member', 'सदस्य', 'mmr', 'maximum marginal')) {
+            return ['en' => 'An AOP / BOI is taxed at the same slab rates as an individual (new regime by default) when the members\' shares are fixed and no member has his own income above the basic exemption limit. If shares are not fixed, the whole income is taxed at the maximum marginal rate (30% + surcharge + cess). If some members have income above the exemption limit, their share is taxed at the maximum marginal rate (section 167B). There is no 87A rebate.',
+                'hi' => 'जब सदस्यों के हिस्से तय हों और किसी सदस्य की अपनी आय मूल छूट सीमा से अधिक न हो, तो AOP / BOI पर व्यक्ति वाली स्लैब दरें (डिफ़ॉल्ट नई व्यवस्था) लगती हैं। हिस्से तय न हों तो पूरी आय पर अधिकतम सीमांत दर (30% + सरचार्ज + सेस) लगती है। कुछ सदस्यों की आय छूट सीमा से अधिक हो तो उनके हिस्से पर अधिकतम सीमांत दर लगती है (धारा 167B)। 87A रिबेट नहीं मिलती।'];
+        }
+        if (in_array($kind, ['aop', 'boi', 'ajp', 'trust'], true) && $has('regime', 'व्यवस्था', 'old', 'new', 'पुरानी', 'नई')) {
+            return ['en' => 'The new regime (section 115BAC) is the default for an AOP / BOI / AJP. It has lower slab rates and caps the surcharge at 25%, but deductions like 80G, additional depreciation and AMT relief are not available. To use the old regime, opt out before the due date (Form 10-IEA if there is business income).',
+                'hi' => 'AOP / BOI / AJP के लिए नई व्यवस्था (धारा 115BAC) डिफ़ॉल्ट है। इसमें स्लैब दरें कम हैं और सरचार्ज 25% तक सीमित है, पर 80G, अतिरिक्त डेप्रिसिएशन जैसी कटौतियाँ नहीं मिलतीं। पुरानी व्यवस्था के लिए देय तिथि से पहले विकल्प चुनें (बिज़नेस आय हो तो फॉर्म 10-IEA)।'];
+        }
+        if ($kind === 'local' && $has('rate', 'tax', 'टैक्स', 'दर')) {
+            return ['en' => 'A local authority pays a flat 30% on its taxable income, with 12% surcharge above ₹1 crore and 4% cess. Income covered by section 10(20) is exempt.', 'hi' => 'स्थानीय प्राधिकरण अपनी कर योग्य आय पर 30% टैक्स देता है, ₹1 करोड़ से ऊपर 12% सरचार्ज और 4% सेस। धारा 10(20) वाली आय कर-मुक्त है।'];
+        }
+
+        return null;
+    }
 
     /** Answers for company (ITR-6) and firm / LLP (ITR-5) returns. */
     private function corporate(string $q, callable $has, array $ctx, callable $inr): ?array
@@ -114,7 +183,13 @@ class RuleBasedCa
             }
         }
 
-        if (in_array($ctx['kind'] ?? 'individual', ['company', 'firm'], true) && ($r = $this->corporate($q, $has, $ctx, $inr))) {
+        if (\App\Tax\EntityKinds::isCorporate($ctx['kind'] ?? 'individual') && ($r = $this->entity($q, $has, $ctx, $inr))) {
+            return $r;
+        }
+        if (\App\Tax\EntityKinds::isCorporate($ctx['kind'] ?? 'individual') && ($r = $this->corporate($q, $has, $ctx, $inr))) {
+            return $r;
+        }
+        if (($ctx['kind'] ?? '') === 'huf' && ($r = $this->huf($q, $has))) {
             return $r;
         }
 

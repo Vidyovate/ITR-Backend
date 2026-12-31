@@ -44,7 +44,7 @@ class Filing extends Model
 
     public function isCorporate(): bool
     {
-        return in_array($this->kind, ['company', 'firm'], true);
+        return \App\Tax\EntityKinds::isCorporate($this->kind);
     }
 
     /** Step list for this kind of return (individual 7 steps, company / firm 8). */
@@ -62,10 +62,13 @@ class Filing extends Model
     public function docAnswers(): array
     {
         if (!$this->isCorporate()) {
-            return $this->answers ?? [];
+            return ($this->answers ?? []) + ($this->kind === 'huf' ? ['_kind' => 'huf'] : []);
         }
 
-        return ['_kind' => $this->kind, 'audit' => !empty($this->business['profile']['audit']['liable'])];
+        $b = (array) ($this->business ?? []);
+
+        return ['_kind' => $this->kind, 'audit' => !empty($b['profile']['audit']['liable']),
+            '_itr' => \App\Tax\Corporate\CorporateDefaults::itrForm((string) $this->kind, $b), '_exemption' => $b['profile']['exemption'] ?? 'none'];
     }
 
     public function user(): BelongsTo
@@ -100,6 +103,7 @@ class Filing extends Model
                 'name' => $user->name, 'pan' => $user->pan, 'dob' => $user->dob?->format('Y-m-d'),
                 'mobile' => $user->mobile, 'email' => $user->email,
                 'fatherName' => '', 'gender' => '', 'aadhaar' => '',
+                'kartaName' => '', 'kartaPan' => '', 'kartaFatherName' => '',   // HUF only
                 'flatNo' => '', 'address' => '', 'locality' => '', 'city' => '', 'state' => '', 'pincode' => '',
                 'residency' => 'resident', 'employer_category' => 'private',
                 'bank' => ['bankName' => '', 'accountNo' => '', 'ifsc' => '', 'accountType' => 'SB'],
@@ -175,6 +179,7 @@ class Filing extends Model
 
         return [
             'tax_year' => (int) $this->tax_year,
+            'kind' => $this->kind ?: 'individual',
             'personal' => $this->personal ?? [],
             'answers' => $this->answers ?? ItrFormSelector::emptyAnswers(),
             'income' => $income,

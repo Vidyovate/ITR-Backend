@@ -63,14 +63,16 @@ class ReturnValidator
 
         // ==================== Step 1: profile ====================
         $pan = strtoupper((string) ($p['pan'] ?? ''));
-        $panOk = (bool) preg_match('/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/', $pan);
+        $huf = ($f['kind'] ?? 'individual') === 'huf';
+        $panOk = (bool) preg_match($huf ? '/^[A-Z]{3}H[A-Z][0-9]{4}[A-Z]$/' : '/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/', $pan);
         $this->add('pan', $panOk ? 'pass' : 'error', 'personal', $b('PAN format', 'PAN फ़ॉर्मेट'),
-            $panOk ? $b("PAN $pan is valid for an individual.", "PAN $pan व्यक्ति (Individual) के लिए सही है।")
-                : $b('PAN looks invalid. It must look like ABCPE1234F — the 4th letter is "P" for individuals.', 'PAN गलत लग रहा है। फ़ॉर्मेट ABCPE1234F होना चाहिए — व्यक्ति के PAN में चौथा अक्षर "P" होता है।'),
+            $panOk ? ($huf ? $b("PAN $pan is valid for an HUF.", "PAN $pan HUF के लिए सही है।") : $b("PAN $pan is valid for an individual.", "PAN $pan व्यक्ति (Individual) के लिए सही है।"))
+                : ($huf ? $b('PAN looks invalid. It must look like ABCHE1234F — the 4th letter is "H" for an HUF.', 'PAN गलत लग रहा है। फ़ॉर्मेट ABCHE1234F होना चाहिए — HUF के PAN में चौथा अक्षर "H" होता है।')
+                    : $b('PAN looks invalid. It must look like ABCPE1234F — the 4th letter is "P" for individuals.', 'PAN गलत लग रहा है। फ़ॉर्मेट ABCPE1234F होना चाहिए — व्यक्ति के PAN में चौथा अक्षर "P" होता है।')),
             $b('The return is filed against your PAN. A wrong PAN means the return, TDS credit and refund all go to the wrong place.', 'रिटर्न आपके PAN पर फाइल होता है। गलत PAN से रिटर्न, TDS क्रेडिट और रिफंड सब गलत जगह जाएगा।'), 'pan');
 
         $missing = [];
-        foreach (['name' => ['Name', 'नाम'], 'dob' => ['Date of birth', 'जन्मतिथि'], 'mobile' => ['Mobile', 'मोबाइल'], 'email' => ['Email', 'ईमेल'], 'address' => ['Address', 'पता'], 'city' => ['City', 'शहर'], 'state' => ['State', 'राज्य'], 'pincode' => ['PIN code', 'पिन कोड']] as $k => $lbl) {
+        foreach (['name' => ['Name', 'नाम'], 'dob' => $huf ? ['Date of formation', 'गठन की तारीख'] : ['Date of birth', 'जन्मतिथि'], 'mobile' => ['Mobile', 'मोबाइल'], 'email' => ['Email', 'ईमेल'], 'address' => ['Address', 'पता'], 'city' => ['City', 'शहर'], 'state' => ['State', 'राज्य'], 'pincode' => ['PIN code', 'पिन कोड']] as $k => $lbl) {
             if (trim((string) ($p[$k] ?? '')) === '') {
                 $missing[] = $lbl;
             }
@@ -79,6 +81,19 @@ class ReturnValidator
             $missing ? $b('Missing: ' . implode(', ', array_column($missing, 0)) . '.', 'बाकी: ' . implode(', ', array_column($missing, 1)) . '।')
                 : $b('All personal and address details are filled.', 'सभी व्यक्तिगत और पते के विवरण भरे हैं।'),
             $b('Part A (General) of every ITR needs your name, date of birth, address and contact details; the department sends intimations to this mobile and email.', 'हर ITR के Part A (General) में नाम, जन्मतिथि, पता और संपर्क ज़रूरी है; विभाग इसी मोबाइल और ईमेल पर सूचना भेजता है।'), $missing ? array_key_first(array_filter(['name' => 1, 'dob' => 1, 'mobile' => 1, 'email' => 1, 'address' => 1, 'city' => 1, 'state' => 1, 'pincode' => 1], fn ($v, $k) => trim((string) ($p[$k] ?? '')) === '', ARRAY_FILTER_USE_BOTH)) : null);
+
+        if ($huf) {
+            $kp = strtoupper(trim((string) ($p['kartaPan'] ?? '')));
+            $kOk = trim((string) ($p['kartaName'] ?? '')) !== '' && preg_match('/^[A-Z]{3}P[A-Z][0-9]{4}[A-Z]$/', $kp);
+            $this->add('karta', $kOk ? 'pass' : 'error', 'personal', $b('Karta details', 'कर्ता का विवरण'),
+                $kOk ? $b('Karta: ' . $p['kartaName'] . " ($kp).", 'कर्ता: ' . $p['kartaName'] . " ($kp)।")
+                    : $b("Enter the karta's name and individual PAN — the karta verifies the HUF's return.", 'कर्ता का नाम और व्यक्तिगत PAN डालें — HUF का रिटर्न कर्ता सत्यापित करता है।'),
+                $b('The verification part of an HUF return is signed by the karta in the capacity "Karta".', 'HUF रिटर्न का सत्यापन कर्ता "Karta" की हैसियत से करता है।'), 'kartaName');
+            if (N::pos($inc['salary']['gross'] ?? 0) > 0) {
+                $this->add('huf_salary', 'warn', 'income', $b('Salary in an HUF return', 'HUF रिटर्न में सैलरी'),
+                    $b('An HUF cannot earn salary — salary belongs to the member who works. It is left out of this return.', 'HUF सैलरी नहीं कमा सकता — सैलरी काम करने वाले सदस्य की होती है। इसे इस रिटर्न से बाहर रखा गया है।'), null, 'salary.gross');
+            }
+        }
 
         $fmtErr = [];
         if (!empty($p['mobile']) && !preg_match('/^[6-9][0-9]{9}$/', preg_replace('/^(\+91|91|0)/', '', preg_replace('/\D/', '', (string) $p['mobile'])))) {

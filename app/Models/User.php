@@ -28,10 +28,10 @@ class User extends Authenticatable
         ];
     }
 
-    /** individual | company | firm (from the 4th letter of the PAN) */
+    /** individual | huf | company | firm | aop | boi | ajp | local | trust (from the 4th letter of the PAN) */
     public function kind(): string
     {
-        return in_array($this->entity_type, ['company', 'firm'], true) ? $this->entity_type : 'individual';
+        return \App\Tax\EntityKinds::supported($this->entity_type) ? $this->entity_type : 'individual';
     }
 
     public function filings(): HasMany

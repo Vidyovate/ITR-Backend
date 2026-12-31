@@ -17,8 +17,21 @@ class CorporateJsonBuilder
     public static function build(array $b, array $res, array $meta): array
     {
         $p = (array) $b['profile'];
-        $firm = $res['kind'] === 'firm';
-        $form = $firm ? 'ITR5' : 'ITR6';
+        $kind = $res['kind'];
+        $company = $kind === 'company';
+        $firm = !$company;                  // every non-company return here is ITR-5
+        $isFirm = $kind === 'firm';
+        $form = $company ? 'ITR6' : 'ITR5';
+        // ITR-5 status codes (utility: 1 firm, 2 local authority, 14 AOP/BOI, 9 AJP) and sub-status
+        $status = ['firm' => '1', 'local' => '2', 'aop' => '14', 'boi' => '14', 'trust' => '14', 'ajp' => '9'][$kind] ?? null;
+        $sub = match (true) {
+            $isFirm => (($p['entityType'] ?? '') === 'llp' ? '5' : '10'),
+            $kind === 'trust' => '13',
+            $kind === 'aop' && ($p['entityType'] ?? '') === 'society' => '11',
+            in_array($kind, ['aop', 'boi'], true) => '8',
+            $kind === 'ajp' => ['estate_deceased' => '12', 'estate_insolvent' => '18'][$p['entityType'] ?? ''] ?? '19',
+            default => null,
+        };
         $ay = (int) $meta['fy_start'] + 1;
         $late = ($meta['filing_status'] ?? '') === 'belated';
         $i = fn ($v) => N::r((float) $v);
@@ -39,17 +52,20 @@ class CorporateJsonBuilder
             'OrgFirmInfo' => [
                 'AssesseeName' => ['SurNameOrOrgName' => (string) ($p['name'] ?? '')],
                 'PAN' => strtoupper((string) ($p['pan'] ?? '')),
-                ($firm ? 'LLPINissuedByMCA' : 'CINissuedByMCA') => (string) ($p['registrationNo'] ?? ''),
+                ($company ? 'CINissuedByMCA' : 'LLPINissuedByMCA') => $company || ($p['entityType'] ?? '') === 'llp' ? (string) ($p['registrationNo'] ?? '') : '',
                 'Address' => $address,
                 'DateOFFormOrIncorp' => (string) ($p['incorporationDate'] ?? ''),
                 'DateofBusCommencement' => (string) ($p['commencementDate'] ?? ''),
-            ],
+            ] + ($company ? [] : array_filter(['StatusOrCompanyType' => $status, 'SubStatus' => $sub])),
             'FilingStatus' => [
                 'ReturnFileSec' => $late ? 12 : 11,              // 11 = 139(1), 12 = 139(4)
                 'ResidentialStatus' => ($p['domestic'] ?? true) ? 'RES' : 'NRI',
                 'ItrFilingDueDate' => (string) ($meta['due_date'] ?? ''),
             ],
         ];
+        if (CorporateCalculator::isPerson($kind)) {
+            $gen['FilingStatus']['OptOutNewTaxRegime'] = $res['regime'] === 'old' ? 'Y' : 'N';
+        }
         if (!$firm) {
             $gen['FilingStatus'] += [
                 'DomesticCompFlg' => ($p['domestic'] ?? true) ? 'Y' : 'N',
@@ -122,7 +138,7 @@ class CorporateJsonBuilder
                 'JSONCreatedBy' => (string) ($meta['software_id'] ?? 'SW00000000'), 'JSONCreationDate' => date('Y-m-d'),
                 'IntermediaryCity' => 'Delhi', 'Digest' => '-',
             ],
-            'Form_' . $form => ['FormName' => $firm ? 'ITR-5' : 'ITR-6', 'Description' => $firm ? 'For persons other than individual, HUF, company and person filing ITR-7' : 'For Companies other than companies claiming exemption under section 11', 'AssessmentYear' => (string) $ay, 'SchemaVer' => 'Ver1.0', 'FormVer' => 'Ver1.0'],
+            'Form_' . $form => ['FormName' => $company ? 'ITR-6' : 'ITR-5', 'Description' => !$company ? 'For persons other than individual, HUF, company and person filing ITR-7' : 'For Companies other than companies claiming exemption under section 11', 'AssessmentYear' => (string) $ay, 'SchemaVer' => 'Ver1.0', 'FormVer' => 'Ver1.0'],
             'PartA_GEN1' => $gen,
             'CorpScheduleBP' => $bpJson,
             'ScheduleDPM' => ['DepreciationDetail' => $dep, 'TotalDepreciation' => $res['depreciation']['total']],
@@ -168,7 +184,7 @@ class CorporateJsonBuilder
             'ScheduleTDS2' => ['TotalTDSonOthThanSals' => $res['taxes_paid']['tds']],
             'Verification' => [
                 'Declaration' => ['AssesseeVerName' => (string) ($p['principalOfficer']['name'] ?? ''), 'AssesseeVerPAN' => strtoupper((string) ($p['principalOfficer']['pan'] ?? ''))],
-                'Capacity' => $firm ? 'P' : 'D',                 // P partner / D director
+                'Capacity' => $company ? 'D' : ($isFirm ? 'P' : 'R'),   // D director, P partner, R principal officer / representative
                 'Place' => (string) ($p['city'] ?? ''),
                 'Date' => date('Y-m-d'),
             ],
@@ -177,8 +193,11 @@ class CorporateJsonBuilder
             $json['ScheduleMAT'] = ['ProfAfterTaxPLAcnt' => $alt['pat'] ?? 0, 'TotAdditions' => array_sum($alt['additions'] ?? []), 'TotDeducts' => array_sum($alt['deductions'] ?? []), 'BookProfUs115JB' => $alt['book_profit'], 'DeemedTotalIncUs115JB' => $alt['book_profit'], 'TaxPayableUs115JB' => $alt['tax']];
             $json['ScheduleMATC'] = ['TaxUs115JBCurrAssYr' => $alt['total'], 'TaxOthProvCurrAssYr' => $n['total'], 'AmtTaxCredUs115JAA' => $alt['credit_used'], 'AmtMATLiabAllAssYrAvailSubseqYr' => $alt['credit_carry_forward']];
         }
-        if ($firm) {
+        if ($isFirm) {
             $json['PartA_GEN2'] = ['PartnerOrMemberInfo' => array_map(fn ($x) => ['Name' => $x['name'], 'PAN' => $x['pan'], 'PercentShare' => $x['share']], $bp['partners']['partners'] ?? [])];
+        } elseif (in_array($kind, ['aop', 'boi'], true)) {
+            $json['PartA_GEN2'] = ['PartnerOrMemberInfo' => array_values(array_map(fn ($x) => ['Name' => (string) ($x['name'] ?? ''), 'PAN' => strtoupper((string) ($x['pan'] ?? '')), 'PercentShare' => (float) ($x['share'] ?? 0)], array_filter((array) ($p['members'] ?? []), 'is_array'))),
+                'SharesDeterminate' => ($p['sharesDeterminate'] ?? true) ? 'Y' : 'N'];
         } elseif ($b['shareholders'] ?? []) {
             $json['ScheduleSH'] = ['ShareHolderDtls' => array_map(fn ($x) => ['Name' => (string) ($x['name'] ?? ''), 'PAN' => strtoupper((string) ($x['pan'] ?? '')), 'NumOfShares' => (int) ($x['shares'] ?? 0), 'PercentHolding' => (float) ($x['percent'] ?? 0)], (array) $b['shareholders'])];
         }

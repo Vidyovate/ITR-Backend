@@ -190,6 +190,10 @@ class ItrFormSelector
         if ($complex) {
             return $this->out('ITR-2', $complex);
         }
+        if (($f['kind'] ?? 'individual') === 'huf') {
+            // ITR-1 is only for individuals; an HUF without business income files ITR-2
+            return $this->out('ITR-2', [['code' => 'huf', 'en' => 'An HUF cannot use ITR-1 — without business income it files ITR-2', 'hi' => 'HUF ITR-1 नहीं भर सकता — बिज़नेस आय न हो तो ITR-2 भरता है']]);
+        }
         $reasons[] = ['code' => 'resident_50l', 'en' => 'Resident individual with income up to ₹50 lakh', 'hi' => 'निवासी व्यक्ति, आय ₹50 लाख तक'];
         if ($a['salary'] ?? false) {
             $reasons[] = ['code' => 'salary', 'en' => 'Income from salary / pension', 'hi' => 'सैलरी / पेंशन से आय'];

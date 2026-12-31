@@ -7,6 +7,8 @@ use App\Tax\Corporate\CorporateCalculator;
 use App\Tax\Corporate\CorporateDefaults;
 use App\Tax\Corporate\CorporateValidator;
 use App\Tax\Documents\DocumentCatalog;
+use App\Tax\Exempt\ExemptCalculator;
+use App\Tax\Exempt\ExemptValidator;
 use App\Tax\Num as N;
 use App\Tax\TaxYears;
 use DateTimeImmutable;
@@ -42,14 +44,21 @@ class CorporateService
         return CorporateDefaults::normalise($filing->business, $filing->kind, $this->userData($filing));
     }
 
+    /** ITR-5 / ITR-6 / ITR-7 for this filing (ITR-7 when exemption is claimed). */
+    public function form(Filing $filing, ?array $b = null): string
+    {
+        return CorporateDefaults::itrForm((string) $filing->kind, $b ?? $this->data($filing));
+    }
+
     public function auditCase(array $b, string $kind): bool
     {
-        return $kind === 'company' || !empty($b['profile']['audit']['liable']);
+        // companies and ITR-7 filers (trusts with Form 10B/10BB, political parties) are always audit cases
+        return $kind === 'company' || !empty($b['profile']['audit']['liable']) || CorporateDefaults::itrForm($kind, $b) === 'ITR-7';
     }
 
     public function dueDate(Filing $filing, array $b): string
     {
-        return $this->years()->dueDate((int) $filing->tax_year, CorporateDefaults::itrForm($filing->kind), $this->auditCase($b, $filing->kind));
+        return $this->years()->dueDate((int) $filing->tax_year, CorporateDefaults::itrForm($filing->kind, $b), $this->auditCase($b, $filing->kind));
     }
 
     public function status(Filing $filing, array $b): string
@@ -69,14 +78,18 @@ class CorporateService
     {
         $b ??= $this->data($filing);
         $fy = (int) $filing->tax_year;
-
-        return CorporateCalculator::compute($b, $this->rules($fy), $this->years()->rules($fy), [
+        $ctx = [
             'kind' => $filing->kind,
             'fy_start' => $fy,
             'due_date' => $this->dueDate($filing, $b),
             'filing_date' => $this->filingDate($filing),
             'regime' => $regime,
-        ]);
+        ];
+        if ($this->form($filing, $b) === 'ITR-7') {
+            return ExemptCalculator::compute($b, $this->rules($fy), $this->years()->rules($fy), $ctx);
+        }
+
+        return CorporateCalculator::compute($b, $this->rules($fy), $this->years()->rules($fy), $ctx);
     }
 
     /** Tax under 115BAA for a domestic company that has not opted yet (to show the possible saving). */
@@ -96,8 +109,10 @@ class CorporateService
     public function validate(Filing $filing, array $b, array $res): array
     {
         $info = $this->years()->info((int) $filing->tax_year);
+        $validator = $this->form($filing, $b) === 'ITR-7' ? new ExemptValidator() : new CorporateValidator();
 
-        return (new CorporateValidator())->run($b, $res, [
+        return $validator->run($b, $res, [
+            'fy_start' => (int) $filing->tax_year,
             'kind' => $filing->kind,
             'docs' => $filing->aggregatedDocs(),
             'status' => $this->status($filing, $b),
@@ -136,7 +151,7 @@ class CorporateService
         $b = $this->data($filing);
         $res = $this->compute($filing, null, $b);
         $val = $this->validate($filing, $b, $res);
-        $form = CorporateDefaults::itrForm($filing->kind);
+        $form = $this->form($filing, $b);
 
         // re-open validation (7) and summary (8) when anything changes after validation
         $inputHash = FilingService::inputHash($filing->engineData());
@@ -158,7 +173,10 @@ class CorporateService
         $filing->computation = [
             'input_hash' => $inputHash,
             'validated_hash' => $validatedHash,
-            'itr' => ['type' => $form, 'name' => $form === 'ITR-5' ? 'ITR-5 (firms / LLPs)' : 'ITR-6 (companies)', 'reasons' => [$filing->kind === 'firm' ? ['en' => 'PAN of a firm / LLP', 'hi' => 'फर्म / LLP का PAN'] : ['en' => 'PAN of a company', 'hi' => 'कंपनी का PAN']]],
+            'itr' => ['type' => $form, 'name' => ['ITR-5' => 'ITR-5 (firms, LLPs, AOP, BOI, AJP, local authorities, trusts)', 'ITR-6' => 'ITR-6 (companies)', 'ITR-7' => 'ITR-7 (trusts, institutions, political parties)'][$form],
+                'reasons' => [$form === 'ITR-7'
+                    ? ['en' => 'Exemption claimed as a trust / institution / political party', 'hi' => 'ट्रस्ट / संस्था / राजनीतिक दल के रूप में छूट का दावा']
+                    : ['en' => 'PAN of a ' . strtolower((\App\Tax\EntityKinds::LABELS[$filing->kind] ?? ['en' => 'company'])['en']), 'hi' => (\App\Tax\EntityKinds::LABELS[$filing->kind] ?? ['hi' => 'कंपनी'])['hi'] . ' का PAN']]],
             'best' => 'corp',
             'corp' => self::summary($res),
             'computed_at' => now()->toIso8601String(),
@@ -239,10 +257,62 @@ class CorporateService
                 }
             }
         }
+        $itr7 = $this->form($filing, $b) === 'ITR-7';
         if ($d = $usable('ais')) {
             $int = N::n($d['savingsInterest'] ?? 0) + N::n($d['fdInterest'] ?? 0);
             if ($int > 0) {
-                $auto['other.os.interest'] = [$int, 'ais'];
+                $auto[$itr7 ? 'exempt.receipts.interest' : 'other.os.interest'] = [$int, 'ais'];
+            }
+            if ($itr7 && N::n($d['dividend'] ?? 0) > 0) {
+                $auto['exempt.receipts.dividend'] = [N::n($d['dividend']), 'ais'];
+                unset($auto['other.os.dividend']);
+            }
+        }
+        if ($itr7) {
+            // ITR-7: receipts from the income & expenditure account, audit / registration / Form 10 details
+            if ($d = $usable('financials')) {
+                foreach (['rentIncome' => 'exempt.receipts.rent', 'gainsIncome' => 'exempt.receipts.capitalGains', 'otherIncome' => 'exempt.receipts.other'] as $from => $path) {
+                    if (N::n($d[$from] ?? 0) != 0) {
+                        $auto[$path] = [N::n($d[$from]), 'financials'];
+                    }
+                }
+                if (N::n($d['interestIncome'] ?? 0) > 0 && !isset($auto['exempt.receipts.interest'])) {
+                    $auto['exempt.receipts.interest'] = [N::n($d['interestIncome']), 'financials'];
+                }
+            }
+            if ($d = $usable('form10b')) {
+                foreach (['reportDate' => 'profile.audit.reportDate', 'udin' => 'profile.audit.udin', 'ackNo' => 'profile.audit.ackNo',
+                    'corpusReceived' => 'exempt.receipts.corpus', 'anonymousDonations' => 'exempt.receipts.anonymous'] as $from => $path) {
+                    if (($d[$from] ?? '') !== '' && ($d[$from] ?? 0) != 0) {
+                        $auto[$path] = [$d[$from], 'form10b'];
+                    }
+                }
+            }
+            if ($d = $usable('registration')) {
+                foreach (['number' => 'profile.registration.number', 'validFrom' => 'profile.registration.validFrom', 'validTo' => 'profile.registration.validTo'] as $from => $path) {
+                    if (trim((string) ($d[$from] ?? '')) !== '') {
+                        $auto[$path] = [$d[$from], 'registration'];
+                    }
+                }
+            }
+            if ($d = $usable('form10')) {
+                $is9a = stripos((string) ($d['form'] ?? ''), '9') !== false;
+                $base = $is9a ? 'exempt.deemed9A' : 'exempt.accumulation';
+                if (N::n($d['amount'] ?? 0) > 0) {
+                    $auto["$base.amount"] = [N::n($d['amount']), 'form10'];
+                }
+                if (!empty($d['filedDate'])) {
+                    $auto[$base . ($is9a ? '.filedDate' : '.form10Date')] = [$d['filedDate'], 'form10'];
+                }
+                if (!empty($d['ackNo'])) {
+                    $auto["$base.ackNo"] = [$d['ackNo'], 'form10'];
+                }
+            }
+            // ITR-7 does not use the P&L / balance-sheet / other-heads blocks
+            foreach (array_keys($auto) as $path) {
+                if (preg_match('/^(other|adjustments|losses)\./', $path)) {
+                    unset($auto[$path]);
+                }
             }
         }
         if ($d = $usable('form26as')) {

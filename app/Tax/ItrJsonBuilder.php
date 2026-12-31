@@ -46,6 +46,11 @@ class ItrJsonBuilder
         $ded = fn (string $sec) => $i($D[$sec]['allowed'] ?? 0);
         $hp1 = $hp['properties'][0] ?? null;
 
+        $huf = ($f['kind'] ?? 'individual') === 'huf';
+        if ($huf) {
+            // an HUF's name goes in full as the organisation name
+            [$first, $sur] = ['', trim((string) ($p['name'] ?? ''))];
+        }
         $personal = [
             'AssesseeName' => ['FirstName' => $first, 'SurNameOrOrgName' => $sur],
             'PAN' => strtoupper((string) ($p['pan'] ?? '')),
@@ -65,6 +70,13 @@ class ItrJsonBuilder
             'EmployerCategory' => ['central_govt' => 'CGOV', 'state_govt' => 'SGOV', 'psu' => 'PSU', 'pensioner' => 'PE', 'private' => 'OTH', 'other' => 'OTH', 'none' => 'NA'][$p['employer_category'] ?? 'private'] ?? 'OTH',
             'AadhaarCardNo' => (string) ($p['aadhaar'] ?? ''),
         ];
+        if ($huf) {
+            unset($personal['AadhaarCardNo']);
+            $personal['EmployerCategory'] = 'NA';
+        }
+        if ($huf) {
+            $personal['Status'] = 'H';
+        }
         $filingStatus = [
             'ReturnFileSec' => $late ? 12 : 11,              // 11 = 139(1), 12 = 139(4)
             'OptOutNewTaxRegime' => $isNew ? 'N' : 'Y',
@@ -179,8 +191,10 @@ class ItrJsonBuilder
             }
         }
         $verification = [
-            'Declaration' => ['AssesseeVerName' => (string) ($p['name'] ?? ''), 'FatherName' => (string) ($p['fatherName'] ?? ''), 'AssesseeVerPAN' => strtoupper((string) ($p['pan'] ?? ''))],
-            'Capacity' => 'S',
+            'Declaration' => $huf
+                ? ['AssesseeVerName' => (string) ($p['kartaName'] ?? ''), 'FatherName' => (string) ($p['kartaFatherName'] ?? ''), 'AssesseeVerPAN' => strtoupper((string) ($p['kartaPan'] ?? ''))]
+                : ['AssesseeVerName' => (string) ($p['name'] ?? ''), 'FatherName' => (string) ($p['fatherName'] ?? ''), 'AssesseeVerPAN' => strtoupper((string) ($p['pan'] ?? ''))],
+            'Capacity' => $huf ? 'K' : 'S',
             'Place' => (string) ($p['city'] ?? ''),
         ];
         $creation = [

@@ -163,7 +163,7 @@ class DocumentCatalog
 
             // ---------------- companies (ITR-6) and firms / LLPs (ITR-5) ----------------
             'financials' => [
-                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'multiple' => false, 'kinds' => self::CORP,
                 'icon' => '📒', 'group' => 'business',
                 'name' => ['en' => 'Audited financial statements (Balance Sheet + P&L)', 'hi' => 'ऑडिटेड वित्तीय विवरण (बैलेंस शीट + P&L)'],
                 'what' => ['en' => 'The audited Balance Sheet and Statement of Profit & Loss for the year, with notes. The whole return starts from the profit in these accounts.', 'hi' => 'साल की ऑडिटेड बैलेंस शीट और लाभ-हानि खाता, नोट्स सहित। पूरा रिटर्न इसी के लाभ से शुरू होता है।'],
@@ -191,7 +191,7 @@ class DocumentCatalog
                 ],
             ],
             'taxaudit' => [
-                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'multiple' => false, 'kinds' => self::CORP, 'itr7' => false,
                 'icon' => '🧑‍💼', 'group' => 'business',
                 'name' => ['en' => 'Tax audit report (Form 3CA / 3CB + 3CD)', 'hi' => 'टैक्स ऑडिट रिपोर्ट (फॉर्म 3CA / 3CB + 3CD)'],
                 'what' => ['en' => 'Filed by your tax auditor on the portal before the return. It lists the disallowances (TDS not deducted, cash payments, unpaid GST/PF…) the return must show.', 'hi' => 'आपका टैक्स ऑडिटर रिटर्न से पहले पोर्टल पर फाइल करता है। इसमें वे अस्वीकार्य खर्च होते हैं (TDS न कटा, कैश भुगतान, बकाया GST/PF…) जो रिटर्न में दिखाने होते हैं।'],
@@ -209,7 +209,7 @@ class DocumentCatalog
                 ],
             ],
             'prevreturn' => [
-                'multiple' => false, 'kinds' => ['company', 'firm'],
+                'multiple' => false, 'kinds' => self::CORP,
                 'icon' => '🗂️', 'group' => 'business',
                 'name' => ['en' => 'Last year\'s ITR / tax computation', 'hi' => 'पिछले साल का ITR / टैक्स कंप्यूटेशन'],
                 'what' => ['en' => 'Needed for losses and unabsorbed depreciation carried forward, closing WDV of assets and MAT credit.', 'hi' => 'आगे ले जाए गए घाटे, अनएब्ज़ॉर्ब्ड डेप्रिसिएशन, संपत्तियों का क्लोज़िंग WDV और MAT क्रेडिट के लिए।'],
@@ -232,18 +232,72 @@ class DocumentCatalog
                     'remunerationAuthorised' => ['bool', 'Remuneration to working partners authorised', 'कार्यरत पार्टनर का पारिश्रमिक अधिकृत'],
                 ],
             ],
+            // ---------------- AOP / BOI ----------------
+            'aopdeed' => [
+                'multiple' => true, 'kinds' => ['aop', 'boi'], 'itr7' => false,
+                'icon' => '📜', 'group' => 'business',
+                'name' => ['en' => 'AOP / BOI agreement or member list', 'hi' => 'AOP / BOI समझौता या सदस्य सूची'],
+                'what' => ['en' => 'Shows the members and their shares. If shares are not fixed, the whole income is taxed at the maximum marginal rate (section 167B).', 'hi' => 'सदस्य और उनका हिस्सा दिखाता है। हिस्सा तय न हो तो पूरी आय पर अधिकतम सीमांत दर लगती है (धारा 167B)।'],
+                'where' => ['en' => 'The association\'s records', 'hi' => 'संघ के रिकॉर्ड'],
+                'fields' => [
+                    'membersCount' => ['money', 'Number of members', 'सदस्यों की संख्या'],
+                    'sharesDeterminate' => ['bool', 'Shares of members are fixed', 'सदस्यों के हिस्से तय हैं'],
+                ],
+            ],
+            // ---------------- ITR-7: trusts, institutions, political parties ----------------
+            'form10b' => [
+                'multiple' => false, 'kinds' => \App\Tax\EntityKinds::ITR7_CAPABLE, 'itr7' => true,
+                'icon' => '🧾', 'group' => 'business',
+                'name' => ['en' => 'Audit report Form 10B / 10BB', 'hi' => 'ऑडिट रिपोर्ट फॉर्म 10B / 10BB'],
+                'what' => ['en' => 'The audit report of the trust / institution (10B if income above ₹5 crore, foreign contribution or application outside India; 10BB otherwise). It must be filed one month before the return.', 'hi' => 'ट्रस्ट / संस्था की ऑडिट रिपोर्ट (आय ₹5 करोड़ से अधिक, विदेशी अंशदान या भारत से बाहर उपयोग हो तो 10B; नहीं तो 10BB)। यह रिटर्न से एक महीना पहले फाइल होनी चाहिए।'],
+                'where' => ['en' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → Form 10B / 10BB', 'hi' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → Form 10B / 10BB'],
+                'fields' => [
+                    'reportDate' => ['date', 'Date of audit report', 'ऑडिट रिपोर्ट की तारीख'], 'udin' => ['text', 'UDIN', 'UDIN'],
+                    'ackNo' => ['text', 'Acknowledgement number', 'पावती संख्या'],
+                    'grossReceipts' => ['money', 'Total income / gross receipts', 'कुल आय / सकल प्राप्तियाँ'],
+                    'applied' => ['money', 'Amount applied for objects', 'उद्देश्यों पर लगाई गई राशि'],
+                    'accumulated' => ['money', 'Accumulated u/s 11(2)', 'धारा 11(2) में संचित'],
+                    'corpusReceived' => ['money', 'Corpus donations received', 'प्राप्त कॉर्पस दान'],
+                    'anonymousDonations' => ['money', 'Anonymous donations', 'गुमनाम दान'],
+                ],
+            ],
+            'form10' => [
+                'multiple' => true, 'kinds' => \App\Tax\EntityKinds::ITR7_CAPABLE, 'itr7' => true,
+                'icon' => '🗓️', 'group' => 'business',
+                'name' => ['en' => 'Form 10 (accumulation u/s 11(2)) / Form 9A', 'hi' => 'फॉर्म 10 (धारा 11(2) में संचय) / फॉर्म 9A'],
+                'what' => ['en' => 'Needed only if income is set apart for up to 5 years (Form 10) or deemed applied (Form 9A). Both must be filed before the due date of the return.', 'hi' => 'तभी चाहिए जब आय 5 साल तक के लिए अलग रखी गई हो (फॉर्म 10) या उपयोग मानी गई हो (फॉर्म 9A)। दोनों रिटर्न की देय तिथि से पहले फाइल होने चाहिए।'],
+                'where' => ['en' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms', 'hi' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms'],
+                'fields' => [
+                    'form' => ['text', 'Form (10 or 9A)', 'फॉर्म (10 या 9A)'], 'ackNo' => ['text', 'Acknowledgement number', 'पावती संख्या'],
+                    'filedDate' => ['date', 'Date filed', 'फाइल की तारीख'], 'amount' => ['money', 'Amount', 'राशि'],
+                ],
+            ],
+            'registration' => [
+                'multiple' => true, 'kinds' => \App\Tax\EntityKinds::ITR7_CAPABLE, 'itr7' => true,
+                'icon' => '🏛️', 'group' => 'business',
+                'name' => ['en' => 'Registration / approval certificate (12AB / 10(23C) / 80G)', 'hi' => 'पंजीकरण / अनुमोदन प्रमाणपत्र (12AB / 10(23C) / 80G)'],
+                'what' => ['en' => 'Exemption is available only while the registration is valid for the year.', 'hi' => 'छूट तभी मिलती है जब पंजीकरण उस वर्ष के लिए वैध हो।'],
+                'where' => ['en' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → Form 10AC', 'hi' => 'incometax.gov.in → e-File → Income Tax Forms → View filed forms → Form 10AC'],
+                'fields' => [
+                    'number' => ['text', 'Unique registration number', 'यूनिक पंजीकरण संख्या'], 'validFrom' => ['date', 'Valid from', 'वैध (से)'],
+                    'validTo' => ['date', 'Valid up to', 'वैध (तक)'],
+                ],
+            ],
         ];
     }
+
+    public const CORP = ['company', 'firm', 'aop', 'boi', 'ajp', 'local', 'trust'];
 
     /** Which kinds of taxpayer see a document (individual | company | firm). */
     public static function kinds(string $id): array
     {
         $d = self::get($id);
-        if (isset($d['kinds'])) {
-            return $d['kinds'];
+        $list = $d['kinds'] ?? (in_array($id, ['form26as', 'ais', 'tis', 'gst'], true) ? array_merge(['individual'], self::CORP) : ['individual']);
+        if (in_array('individual', $list, true) && !in_array($id, ['form16', 'salaryslip', 'rent'], true)) {
+            $list[] = 'huf';              // an HUF uses the individual documents except the salary ones
         }
 
-        return in_array($id, ['form26as', 'ais', 'tis', 'gst'], true) ? ['individual', 'company', 'firm'] : ['individual'];
+        return $list;
     }
 
     public static function ids(): array
@@ -260,11 +314,18 @@ class DocumentCatalog
     public static function visible(string $id, array $a): bool
     {
         $kind = $a['_kind'] ?? 'individual';
+        if ($kind === 'huf') {
+            $kind = 'individual';          // an HUF sees the individual documents, without the salary ones
+            $a['salary'] = false;
+        }
         if (!in_array($kind, self::kinds($id), true)) {
             return false;
         }
         if ($kind !== 'individual') {
-            return true;
+            $itr7 = ($a['_itr'] ?? '') === 'ITR-7';
+            $only = self::get($id)['itr7'] ?? null;    // true: ITR-7 only, false: never for ITR-7, null: both
+
+            return $only === null || $only === $itr7;
         }
         $biz = $a['business'] ?? 'none';
 
@@ -283,10 +344,19 @@ class DocumentCatalog
     public static function required(string $id, array $a): bool
     {
         $kind = $a['_kind'] ?? 'individual';
-        if (!in_array($kind, self::kinds($id), true)) {
+        if ($kind === 'huf') {
+            $kind = 'individual';
+            $a['salary'] = false;
+        }
+        if (!in_array($kind, self::kinds($id), true) || !self::visible($id, $a + ['_kind' => $kind])) {
             return false;
         }
         if ($kind !== 'individual') {
+            if (($a['_itr'] ?? '') === 'ITR-7') {
+                // a political party (13A) has a CA audit but no Form 10B / 10BB
+                return in_array($id, ['financials', 'form26as', 'ais'], true) || ($id === 'form10b' && ($a['_exemption'] ?? '') !== 'sec13A');
+            }
+
             return in_array($id, ['financials', 'form26as', 'ais'], true) || ($id === 'taxaudit' && !empty($a['audit']));
         }
         $biz = $a['business'] ?? 'none';

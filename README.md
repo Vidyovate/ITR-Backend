@@ -104,12 +104,27 @@ Salary slips can replace Form 16 when the employer has not issued one. Validatio
 
 ---
 
-## 4a. Corporate filing (company ITR-6, firm / LLP ITR-5)
+## 4a. Every taxpayer type (individual, HUF, company, firm, AOP / BOI / AJP / local authority, trust / political party)
 
-- The account type comes from the PAN's 4th letter at registration: `P` individual (unchanged flow), `C` company → ITR-6, `F` firm / LLP → ITR-5. Each company or firm registers with its own PAN and email.
+- The account type comes from the PAN's 4th letter at registration (`app/Tax/EntityKinds.php`). Each entity registers with its own PAN and email.
+
+| PAN letter | Type | Flow | Return |
+|---|---|---|---|
+| P | Individual | personal (unchanged) | ITR-1/2/3/4 |
+| H | HUF | personal — individual slabs, no 87A rebate, no salary, no individual-only deductions, karta verifies | ITR-2/3/4 |
+| C | Company | corporate | ITR-6 (ITR-7 if registered u/s 11 / 10(23C)) |
+| F | Firm / LLP | corporate | ITR-5 |
+| A, B | AOP / BOI (society, club…) | corporate — slabs (new 115BAC or old), MMR u/s 167B, members | ITR-5, or ITR-7 when registered u/s 11 / 10(23C), or 13A (political party, AOP) |
+| J | Artificial juridical person | corporate — slabs | ITR-5 / ITR-7 |
+| L | Local authority | corporate — 30% flat, 12% surcharge above ₹1 Cr | ITR-5 |
+| T | Trust | corporate — non-exempt: MMR (sec 164) on ITR-5; registered u/s 12AB / 10(23C): ITR-7 | ITR-5 / ITR-7 |
+| G | Government | not supported | — |
+
+- ITR-7 engine: `app/Tax/Exempt/*` (85% application, Form 9A / Form 10 accumulation, 11(3) lapse, 13(1)(c)/(d), 115BBI at 30%, 115BBC anonymous donations, 13A conditions for parties). The ITR-7 steps reuse the 8 corporate step numbers: 3 income & donations, 4 application (or 13A conditions), 5 accumulation, 6 tax.
+- Not supported: co-operative societies, government PANs, 10(21) / 10(23A) / other ITR-7 categories, specific / beneficiary trusts.
 - 8 steps: profile → documents (audited financials, tax audit report 3CA/3CB-3CD, 26AS, AIS, last year's return, partnership deed) → P&L + balance sheet → business income (tax-audit adjustments, block-wise depreciation, partners' 40(b)) → other income, losses, deductions, MAT → tax (normal vs MAT 115JB / AMT 115JC, 115BAA comparison, 234A/B/C, 234F) → validation → summary and JSON / PDF.
-- Engine: `app/Tax/Corporate/*` with rates in `config/corporate_tax_rules.php`; APIs in `CorporateController` (`/filings/{id}/business…`). Tests: `tests/Unit/CorporateCalculatorTest.php`, `tests/Feature/CorporateFlowTest.php`.
-- Not in the MVP: Ind AS companies, foreign-company specifics beyond the 35% rate, HUF / AOP / trust (ITR-7), and the detailed schedules (ESOP, GST, foreign assets, capital-gains detail per asset). The ITR-6 / ITR-5 JSON follows the utility's key names but has not been checked against the official schema — put the schema in `storage/app/itr-schemas` to validate it, and test-upload on the portal before real use.
+- Engine: `app/Tax/Corporate/*` with rates in `config/corporate_tax_rules.php`; APIs in `CorporateController` (`/filings/{id}/business…`). Tests: `tests/Unit/CorporateCalculatorTest.php`, `tests/Unit/EntityKindsTest.php`, `tests/Unit/HufTest.php`, `tests/Feature/CorporateFlowTest.php`.
+- Not in the MVP: Ind AS companies, foreign-company specifics beyond the 35% rate, and the detailed schedules (ESOP, GST, foreign assets, capital-gains detail per asset). The ITR-5 / ITR-6 / ITR-7 JSON follows the utility's key names but has not been checked against the official schema — put the schema in `storage/app/itr-schemas` to validate it, and test-upload on the portal before real use.
 
 ## 5. Code map
 

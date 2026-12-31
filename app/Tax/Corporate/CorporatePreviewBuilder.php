@@ -23,26 +23,40 @@ class CorporatePreviewBuilder
     public static function build(array $b, array $res, array $validation, array $year): array
     {
         $p = (array) $b['profile'];
-        $firm = $res['kind'] === 'firm';
+        $kind = $res['kind'];
+        $firm = $kind !== 'company';        // ITR-5 entities
+        $isFirm = $kind === 'firm';
+        $person = CorporateCalculator::isPerson($kind);
         $form = $firm ? 'ITR-5' : 'ITR-6';
+        $statusText = match ($kind) {
+            'company' => (($p['domestic'] ?? true) ? 'Domestic company' : 'Foreign company') . (($p['entityType'] ?? '') === 'public' ? ' (public)' : ' (private)'),
+            'firm' => ($p['entityType'] ?? '') === 'llp' ? 'Limited Liability Partnership' : 'Partnership firm',
+            'aop' => ($p['entityType'] ?? '') === 'society' ? 'AOP – registered society' : 'Association of persons (AOP)',
+            'boi' => 'Body of individuals (BOI)',
+            'ajp' => 'Artificial juridical person',
+            'local' => 'Local authority',
+            'trust' => 'Trust (not claiming exemption)',
+            default => $kind,
+        };
         $r = fn (string $en, string $hi, mixed $v, ?string $c = null) => self::row($en, $hi, $v, $c);
         $nz = fn (string $en, string $hi, mixed $v, ?string $c = null) => (is_numeric($v) && (float) $v == 0) ? null : self::row($en, $hi, $v, $c);
         $late = ($validation['filing_status'] ?? '') === 'belated';
         $S = [];
 
-        $regimeText = ['normal' => 'Normal provisions', '115BAA' => 'Section 115BAA (22%)', '115BAB' => 'Section 115BAB (15%)', '115BA' => 'Section 115BA (25%)'][$res['regime']];
+        $regimeText = ['normal' => 'Normal provisions', '115BAA' => 'Section 115BAA (22%)', '115BAB' => 'Section 115BAB (15%)', '115BA' => 'Section 115BA (25%)',
+            'new' => 'New tax regime (115BAC)', 'old' => 'Old tax regime (opted out of 115BAC)'][$res['regime']] ?? $res['regime'];
         $S[] = self::section('part_a', 'Part A – General', 'भाग A – सामान्य', [
             $r('Name', 'नाम', $p['name'] ?? ''),
             $r('PAN', 'PAN', strtoupper((string) ($p['pan'] ?? ''))),
-            $r($firm ? 'LLPIN (if LLP)' : 'CIN', $firm ? 'LLPIN (LLP हो तो)' : 'CIN', $p['registrationNo'] ?? ''),
+            $r(!$firm ? 'CIN' : ($isFirm ? 'LLPIN (if LLP)' : 'Registration number'), !$firm ? 'CIN' : ($isFirm ? 'LLPIN (LLP हो तो)' : 'पंजीकरण संख्या'), $p['registrationNo'] ?? ''),
             $r($firm ? 'Date of formation' : 'Date of incorporation', $firm ? 'गठन की तारीख' : 'निगमन की तारीख', $p['incorporationDate'] ?? ''),
-            $r('Status', 'स्थिति', $firm ? (($p['entityType'] ?? '') === 'llp' ? 'Limited Liability Partnership' : 'Partnership firm') : (($p['domestic'] ?? true) ? 'Domestic company' : 'Foreign company') . (($p['entityType'] ?? '') === 'public' ? ' (public)' : ' (private)')),
+            $r('Status', 'स्थिति', $statusText),
             $r('Address', 'पता', trim(implode(', ', array_filter(array_map(fn ($v) => trim((string) $v), [$p['flatNo'] ?? '', $p['address'] ?? '', $p['locality'] ?? '', $p['city'] ?? '', $p['state'] ?? '', $p['pincode'] ?? '']))))),
             $r('Email / mobile', 'ईमेल / मोबाइल', trim(($p['email'] ?? '') . ' / ' . ($p['mobile'] ?? ''), ' /')),
             $r('ITR form', 'ITR फ़ॉर्म', $form),
             $r('Assessment / tax year', 'कर निर्धारण / कर वर्ष', $year['label']),
             $r('Filed under section', 'धारा', $late ? '139(4) – Belated' : '139(1) – On or before due date'),
-            $firm ? null : $r('Tax regime', 'टैक्स व्यवस्था', $regimeText),
+            ($isFirm || $kind === 'local') ? null : $r('Tax regime', 'टैक्स व्यवस्था', $regimeText),
             $r('Due date', 'देय तिथि', $validation['due_date'] ?? ''),
             $r('Liable to tax audit (44AB)', 'टैक्स ऑडिट (44AB)', !empty($p['audit']['liable']) ? 'Yes' : 'No'),
             !empty($p['audit']['liable']) ? $r('Audit report date / acknowledgement', 'ऑडिट रिपोर्ट तारीख / पावती', trim(($p['audit']['reportDate'] ?? '') . ' / ' . ($p['audit']['ackNo'] ?? ''), ' /')) : null,
@@ -78,7 +92,21 @@ class CorporatePreviewBuilder
             $S[] = self::section('schedule_dep', 'Schedule DPM / DOA – Depreciation', 'शेड्यूल DPM / DOA – डेप्रिसिएशन', $rows);
         }
 
-        if ($firm && !empty($bp['partners']['partners'])) {
+        if (in_array($kind, ['aop', 'boi'], true)) {
+            $rows = [];
+            foreach (array_filter((array) ($p['members'] ?? []), 'is_array') as $m) {
+                $rows[] = $r(($m['name'] ?? '') . (!empty($m['pan']) ? ' (' . strtoupper($m['pan']) . ')' : ''), (string) ($m['name'] ?? ''), (float) ($m['share'] ?? 0) . '%' . (!empty($m['incomeAboveExemption']) ? ' · MMR' : ''));
+            }
+            $mmr = $res['normal']['mmr'] ?? null;
+            $rows[] = $r('Shares of members fixed', 'सदस्यों के हिस्से तय', ($p['sharesDeterminate'] ?? true) ? 'Yes' : 'No');
+            if ($mmr) {
+                $rows[] = $nz('Income taxed at maximum marginal rate (167B)', 'अधिकतम सीमांत दर पर आय (167B)', $mmr['income_at_mmr']);
+                $rows[] = $nz('Income taxed at slab rates', 'स्लैब दरों पर आय', $mmr['income_at_slab']);
+            }
+            $S[] = self::section('members', 'Members (Part A-GEN 2)', 'सदस्य (भाग A-GEN 2)', $rows);
+        }
+
+        if ($isFirm && !empty($bp['partners']['partners'])) {
             $pt = $bp['partners'];
             $rows = [];
             foreach ($pt['partners'] as $x) {
@@ -137,7 +165,9 @@ class CorporatePreviewBuilder
 
         $alt = $res['alternate'];
         $S[] = self::section('part_b_tti', 'Part B-TTI – Tax computation', 'भाग B-TTI – टैक्स गणना', [
-            $r('Tax at normal rate (' . round($n['rate'] * 100, 2) . '%)', 'सामान्य दर पर टैक्स (' . round($n['rate'] * 100, 2) . '%)', $n['tax_normal']),
+            ($person && $n['rate'] == 0)
+                ? $r('Tax at slab rates' . (!empty($n['mmr']['share']) ? ' / maximum marginal rate' : ''), 'स्लैब दरों पर टैक्स', $n['tax_normal'])
+                : $r('Tax at normal rate (' . round($n['rate'] * 100, 2) . '%)', 'सामान्य दर पर टैक्स (' . round($n['rate'] * 100, 2) . '%)', $n['tax_normal']),
             $nz('Tax at special rates', 'विशेष दरों पर टैक्स', $n['tax_special']),
             $r('Surcharge' . ($n['surcharge_rate'] ? ' (' . round($n['surcharge_rate'] * 100) . '%)' : ''), 'सरचार्ज', $n['surcharge']),
             $nz('Marginal relief', 'मार्जिनल रिलीफ़', $n['marginal_relief']),

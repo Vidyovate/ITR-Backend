@@ -2615,7 +2615,7 @@
       ]
     },
     {
-      "name": "Corporate (ITR-6 / ITR-5)",
+      "name": "Corporate (ITR-5 / ITR-6 / ITR-7)",
       "description": "Company and firm/LLP accounts. Steps: 1 profile · 2 documents · 3 financials · 4 business income · 5 other income, losses, deductions · 6 tax · 7 validation · 8 summary. Use /steps/{n}/complete, /validation, /summary and /export/* exactly as for individuals (validation is step 7).",
       "item": [
         {
@@ -3371,6 +3371,396 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"tds\": 150000,\n  \"advance\": [\n    {\n      \"date\": \"2026-03-10\",\n      \"amount\": 500000,\n      \"bsr\": \"0510002\",\n      \"challan\": \"12345\"\n    }\n  ],\n  \"selfAssessment\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Register HUF (PAN 4th letter H → personal flow)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "dob = date of formation. registration_no = LLPIN (optional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ramesh Kumar HUF\",\n  \"email\": \"huf@example.com\",\n  \"mobile\": \"9812345679\",\n  \"pan\": \"ABCHR1234K\",\n  \"dob\": \"1995-05-10\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Register AOP / society (PAN 4th letter A → ITR-5)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "dob = date of formation. registration_no = LLPIN (optional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Green Valley Society\",\n  \"email\": \"aop@example.com\",\n  \"mobile\": \"9812345673\",\n  \"pan\": \"AAAAG1234K\",\n  \"dob\": \"2014-01-01\",\n  \"registration_no\": \"S/1234/2014\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Register trust (PAN 4th letter T → ITR-5 / ITR-7)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "dob = date of formation. registration_no = LLPIN (optional).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Seva Charitable Trust\",\n  \"email\": \"trust@example.com\",\n  \"mobile\": \"9812345674\",\n  \"pan\": \"AAATS1234K\",\n  \"dob\": \"2005-01-01\",\n  \"registration_no\": \"TR-2005-77\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Step 1 — AOP / BOI members (167B)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/members",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "members"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"A Member\",\n      \"pan\": \"ABCPA1234K\",\n      \"share\": 60,\n      \"incomeAboveExemption\": true\n    },\n    {\n      \"name\": \"B Member\",\n      \"share\": 40\n    }\n  ],\n  \"sharesDeterminate\": true,\n  \"allMembersCompanies\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ITR-7 step 1 — claim exemption u/s 11 (switches to ITR-7)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "profile"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exemption\": \"sec11\",\n  \"objects\": \"Education of poor children\",\n  \"registration\": {\n    \"section\": \"12AB\",\n    \"number\": \"AAATS1234KE20211\",\n    \"validFrom\": \"2022-04-01\",\n    \"validTo\": \"2027-03-31\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ITR-7 step 3 — donations & other income",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/receipts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "receipts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voluntary\": 8000000,\n  \"corpus\": 2000000,\n  \"anonymous\": 600000,\n  \"interest\": 400000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ITR-7 step 4 — application of income",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/application",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "application"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revenue\": 6000000,\n  \"capital\": 1000000,\n  \"donationsToTrusts\": 500000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ITR-7 step 5 — accumulation (Form 10 / 9A)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/accumulation",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "accumulation"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accumulation\": {\n    \"amount\": 300000,\n    \"form10Date\": \"2026-10-20\",\n    \"ackNo\": \"123456789012\",\n    \"purpose\": \"School building\"\n  },\n  \"priorAccumulations\": [\n    {\n      \"ay\": 2021,\n      \"amount\": 200000,\n      \"utilised\": 50000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "ITR-7 (13A) — political party conditions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Lang",
+                "value": "{{lang}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/filings/{{filing_id}}/business/party",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "filings",
+                "{{filing_id}}",
+                "business",
+                "party"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booksMaintained\": true,\n  \"audited\": true,\n  \"contributionReportFiled\": true,\n  \"reportDate\": \"2026-09-30\",\n  \"cashDonationsAbove2000\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -78,4 +78,29 @@ class FilingFlowTest extends TestCase
         $this->postJson("/api/v1/filings/$id/steps/6/complete", [], $h)->assertOk();
         $this->assertContains(6, $this->getJson("/api/v1/filings/$id", $h)->json('data.completed_steps'));
     }
+
+    public function test_huf_registers_on_the_personal_flow(): void
+    {
+        Mail::fake();
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Ramesh Kumar HUF', 'email' => 'huf@example.com', 'mobile' => '9812345679', 'pan' => 'ABCHR1234K',
+            'dob' => '1995-05-10', 'password' => 'secret123', 'password_confirmation' => 'secret123',
+        ])->assertCreated();
+        $code = null;
+        Mail::assertSent(OtpMail::class, function (OtpMail $m) use (&$code) {
+            $code = $m->code;
+
+            return true;
+        });
+        $reg = $this->postJson('/api/v1/auth/verify-email', ['email' => 'huf@example.com', 'otp' => $code])->assertOk()->json('data');
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+
+        $this->getJson('/api/v1/auth/me', $h)->assertJsonPath('data.kind', 'huf');
+        $f = $this->getJson("/api/v1/filings/$id", $h)->assertOk()->assertJsonPath('data.kind', 'huf')->json('data');
+        $this->assertNotSame('ITR-1', $f['itr_form']);
+        // the karta's PAN must be an individual PAN
+        $this->putJson("/api/v1/filings/$id/personal", ['kartaName' => 'Ramesh Kumar', 'kartaPan' => 'ABCHR1234K'], $h)->assertStatus(422);
+        $this->putJson("/api/v1/filings/$id/personal", ['kartaName' => 'Ramesh Kumar', 'kartaPan' => 'ABCPK1234L'], $h)->assertOk();
+    }
 }

@@ -390,9 +390,11 @@ Every response: `{ success, message?: {en,hi}, data }`. Errors: 401 (login), 404
 | GET | `/api/v1/filings/{{filing_id}}/export/pdf` | PDF preview |
 | POST | `/api/v1/filings/{{filing_id}}/efile` | E-file (Phase 2 – locked) |
 
-## Corporate filing (ITR-6 / ITR-5)
+## Corporate filing (ITR-5 / ITR-6 / ITR-7)
 
-The PAN's 4th letter decides the account type at registration: **P** individual (existing flow), **C** company → ITR-6, **F** firm / LLP → ITR-5. Other taxpayer types (HUF, AOP, trust…) are rejected for now, and so are Ind AS companies (out of the MVP). For a company/firm, `dob` is the date of incorporation/formation and `registration_no` is the CIN / LLPIN (optional).
+The PAN's 4th letter decides the account type at registration: **P** individual and **H** HUF (personal flow; HUF adds `kartaName`, `kartaPan` (4th letter P), `kartaFatherName` to `PUT /personal`), **C** company → ITR-6, **F** firm / LLP, **A** AOP, **B** BOI, **J** AJP, **L** local authority, **T** trust → ITR-5. **G** (government) is rejected, and so are Ind AS companies. For an entity, `dob` is the date of incorporation/formation and `registration_no` is optional (company: CIN, firm: LLPIN, others: registration no.).
+
+A trust, AOP, BOI, AJP or company that sets `profile.exemption` to `sec11` / `sec10_23C` (with `profile.registration` {section, number, validFrom, validTo}) moves to **ITR-7**; an AOP that sets `sec13A` is a political party on ITR-7. `GET /filings/{id}` then returns `itr_form: "ITR-7"`.
 
 A corporate filing has 8 steps: 1 profile · 2 documents · 3 financials (P&L + balance sheet) · 4 business income (adjustments, depreciation, partners) · 5 other income, losses, deductions, MAT · 6 tax · 7 validation · 8 summary. The individual endpoints (`/personal`, `/income`, `/deductions`, `/tax`) answer **409** for these filings; `/documents`, `/steps`, `/validation`, `/summary`, `/export/*` and `/chat` are shared.
 
@@ -416,8 +418,13 @@ A corporate filing has 8 steps: 1 profile · 2 documents · 3 financials (P&L + 
 | PUT | `/api/v1/filings/{{filing_id}}/business/deductions` | Step 5 — deductions |
 | PUT | `/api/v1/filings/{{filing_id}}/business/mat` | Step 5 — MAT book-profit adjustments (company) |
 | PUT | `/api/v1/filings/{{filing_id}}/business/taxes` | Step 6 — taxes paid |
+| PUT | `/api/v1/filings/{{filing_id}}/business/members` | Step 1 — AOP / BOI members, `sharesDeterminate`, `allMembersCompanies` (167B) |
+| PUT | `/api/v1/filings/{{filing_id}}/business/receipts` | ITR-7 step 3 — donations (voluntary, corpus, anonymous…) and other income |
+| PUT | `/api/v1/filings/{{filing_id}}/business/application` | ITR-7 step 4 — application of income |
+| PUT | `/api/v1/filings/{{filing_id}}/business/accumulation` | ITR-7 step 5 — Form 10 accumulation, Form 9A, earlier accumulations, 13(1) violations |
+| PUT | `/api/v1/filings/{{filing_id}}/business/party` | ITR-7 (13A) — books, audit, 29C report, cash donations above ₹2,000 |
 
-`PUT /business/{section}` sections: `profile`, `shareholders`, `directors`, `pl`, `bs`, `adjustments`, `depreciation`, `partners`, `other`, `losses`, `deductions`, `mat`, `taxes`. List sections (`partners`, `shareholders`, `directors`) take `{"items": [...]}` and replace the list. The PAN is always the account PAN; a firm's regime is always `normal`.
+`PUT /business/{section}` sections: `profile`, `shareholders`, `directors`, `members`, `pl`, `bs`, `adjustments`, `depreciation`, `partners`, `other`, `losses`, `deductions`, `mat`, `taxes`, and for ITR-7 `receipts`, `application`, `accumulation`, `party`. An AOP / BOI / AJP / trust picks `profile.regime` `new` (115BAC, default) or `old`; a local authority and a firm are always `normal`. List sections (`partners`, `shareholders`, `directors`) take `{"items": [...]}` and replace the list. The PAN is always the account PAN; a firm's regime is always `normal`.
 
 ## AI CA chat
 

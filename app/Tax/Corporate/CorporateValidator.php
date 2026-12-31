@@ -14,21 +14,21 @@ class CorporateValidator
     public const STEPS = ['profile' => 1, 'documents' => 2, 'financials' => 3, 'business' => 4, 'other' => 5, 'tax' => 6, 'validation' => 7, 'summary' => 8];
 
     /** Notices the user cannot change from any step (no "Fix" button). */
-    private const NO_FIX = ['interest', 'window', 'mat', 'amt'];
+    protected const NO_FIX = ['interest', 'window', 'mat', 'amt'];
 
-    private array $C = [];
+    protected array $C = [];
 
-    private function add(string $id, string $status, string $step, array $title, array $detail, ?array $why = null, ?string $field = null): void
+    protected function add(string $id, string $status, string $step, array $title, array $detail, ?array $why = null, ?string $field = null): void
     {
         $this->C[] = [
             'id' => $id, 'status' => $status, 'blocking' => $status === 'error',
             'step' => self::STEPS[$step] ?? 7, 'step_key' => $step,
             'title' => $title, 'detail' => $detail, 'why' => $why,
-            'fix' => $status === 'pass' || in_array($id, self::NO_FIX, true) ? null : ['step' => self::STEPS[$step] ?? 7, 'step_key' => $step, 'field' => $field],
+            'fix' => $status === 'pass' || in_array($id, static::NO_FIX, true) ? null : ['step' => self::STEPS[$step] ?? 7, 'step_key' => $step, 'field' => $field],
         ];
     }
 
-    private static function b(string $en, string $hi): array
+    protected static function b(string $en, string $hi): array
     {
         return ['en' => $en, 'hi' => $hi];
     }
@@ -48,7 +48,10 @@ class CorporateValidator
         $docs = (array) ($ctx['docs'] ?? []);
         $d = fn (string $id) => in_array($docs[$id]['status'] ?? null, ['extracted', 'confirmed'], true) ? (array) ($docs[$id]['data'] ?? []) : null;
         $firm = $kind === 'firm';
+        $company = $kind === 'company';
+        $person = CorporateCalculator::isPerson($kind);
         $llp = $firm && ($p['entityType'] ?? '') === 'llp';
+        $kl = \App\Tax\EntityKinds::LABELS[$kind] ?? ['en' => 'entity', 'hi' => 'संस्था'];
 
         // ---------------- filing window ----------------
         $status = $ctx['status'];
@@ -66,11 +69,15 @@ class CorporateValidator
 
         // ---------------- 1. profile ----------------
         $pan = strtoupper((string) ($p['pan'] ?? ''));
-        $expected = $firm ? 'F' : 'C';
+        $expected = \App\Tax\EntityKinds::letter($kind) ?? 'C';
         if (strlen($pan) !== 10 || $pan[3] !== $expected) {
-            $this->add('pan', 'error', 'profile', $b_('PAN', 'PAN'), $b_("The PAN must belong to a " . ($firm ? 'firm / LLP (4th letter F)' : 'company (4th letter C)') . '.', 'PAN ' . ($firm ? 'फर्म / LLP (चौथा अक्षर F)' : 'कंपनी (चौथा अक्षर C)') . ' का होना चाहिए।'), null, 'pan');
+            $this->add('pan', 'error', 'profile', $b_('PAN', 'PAN'), $b_('The PAN must belong to a ' . strtolower($kl['en']) . " (4th letter $expected).", 'PAN ' . $kl['hi'] . " (चौथा अक्षर $expected) का होना चाहिए।"), null, 'pan');
         } else {
-            $this->add('pan', 'pass', 'profile', $b_('PAN', 'PAN'), $b_("PAN $pan is valid for a " . ($firm ? 'firm / LLP.' : 'company.'), "PAN $pan " . ($firm ? 'फर्म / LLP' : 'कंपनी') . ' के लिए सही है।'));
+            $this->add('pan', 'pass', 'profile', $b_('PAN', 'PAN'), $b_("PAN $pan is valid for a " . strtolower($kl['en']) . '.', "PAN $pan " . $kl['hi'] . ' के लिए सही है।'));
+        }
+        if ($kind === 'aop' && ($p['entityType'] ?? '') === 'cooperative') {
+            $this->add('cooperative', 'error', 'profile', $b_('Co-operative society', 'सहकारी समिति'),
+                $b_('Co-operative societies (sections 115BAD / 115BAE, 80P) are not supported yet. Please file with your CA.', 'सहकारी समितियाँ (धारा 115BAD / 115BAE, 80P) अभी समर्थित नहीं हैं। कृपया अपने CA से फाइल करें।'), null, 'entityType');
         }
         $missing = [];
         foreach (['name' => 'name', 'incorporationDate' => 'date of incorporation', 'address' => 'address', 'city' => 'city', 'state' => 'state', 'pincode' => 'PIN code', 'email' => 'email', 'mobile' => 'mobile'] as $k => $label) {
@@ -84,7 +91,7 @@ class CorporateValidator
             $this->add('profile', 'pass', 'profile', $b_('Business details', 'बिज़नेस विवरण'), $b_('All basic details are filled.', 'सभी बुनियादी विवरण भरे हैं।'));
         }
         $reg = strtoupper(trim((string) ($p['registrationNo'] ?? '')));
-        if (!$firm) {
+        if ($company) {
             if (!preg_match('/^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$/', $reg)) {
                 $this->add('cin', 'warn', 'profile', $b_('CIN', 'CIN'), $b_('Enter the 21-character Corporate Identity Number (CIN) issued by MCA, e.g. U72200KA2019PTC123456.', 'MCA से मिला 21 अक्षरों का CIN डालें, जैसे U72200KA2019PTC123456।'), null, 'registrationNo');
             }
@@ -93,11 +100,35 @@ class CorporateValidator
         }
         $bank = (array) ($p['bank'] ?? []);
         if (!preg_match('/^[0-9]{9,18}$/', (string) ($bank['accountNo'] ?? '')) || !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', strtoupper((string) ($bank['ifsc'] ?? '')))) {
-            $this->add('bank', 'error', 'profile', $b_('Bank account', 'बैंक खाता'), $b_('Enter a valid bank account number and IFSC of the ' . ($firm ? 'firm' : 'company') . ' — refunds go only to a pre-validated account.', 'सही बैंक खाता संख्या और IFSC डालें — रिफंड केवल प्री-वैलिडेटेड खाते में आता है।'), null, 'bank');
+            $this->add('bank', 'error', 'profile', $b_('Bank account', 'बैंक खाता'), $b_('Enter a valid bank account number and IFSC of the ' . strtolower($kl['en']) . ' — refunds go only to a pre-validated account.', 'सही बैंक खाता संख्या और IFSC डालें — रिफंड केवल प्री-वैलिडेटेड खाते में आता है।'), null, 'bank');
         } else {
             $this->add('bank', 'pass', 'profile', $b_('Bank account', 'बैंक खाता'), $b_('Refund account: ' . substr((string) $bank['accountNo'], -4) . ' (' . strtoupper((string) $bank['ifsc']) . ').', 'रिफंड खाता: ' . substr((string) $bank['accountNo'], -4) . ' (' . strtoupper((string) $bank['ifsc']) . ')।'));
         }
-        if (!$firm) {
+        if ($person) {
+            // 167B: members and their shares
+            $members = array_values(array_filter((array) ($p['members'] ?? []), 'is_array'));
+            if (in_array($kind, ['aop', 'boi'], true)) {
+                $shareTotal = array_sum(array_map(fn ($m) => (float) ($m['share'] ?? 0), $members));
+                if (($p['sharesDeterminate'] ?? true) === false) {
+                    $this->add('members', 'warn', 'profile', $b_('Members\' shares', 'सदस्यों के हिस्से'),
+                        $b_('Shares of members are not fixed, so the whole income is taxed at the maximum marginal rate (section 167B(1)).', 'सदस्यों के हिस्से तय नहीं हैं, इसलिए पूरी आय पर अधिकतम सीमांत दर लगती है (धारा 167B(1))।'), null, 'members');
+                } elseif (!$members) {
+                    $this->add('members', 'error', 'profile', $b_('Members', 'सदस्य'), $b_('Add the members with their share of income.', 'सदस्य और आय में उनका हिस्सा जोड़ें।'), null, 'members');
+                } elseif (abs($shareTotal - 100) > 0.01) {
+                    $this->add('members', 'error', 'profile', $b_('Members\' shares', 'सदस्यों के हिस्से'), $b_("Members' shares add up to $shareTotal% — they must total 100%.", "सदस्यों का हिस्सा कुल $shareTotal% है — यह 100% होना चाहिए।"), null, 'members');
+                } else {
+                    $mmr = array_filter($members, fn ($m) => !empty($m['incomeAboveExemption']));
+                    $this->add('members', $mmr ? 'warn' : 'pass', 'profile', $b_('Members\' shares', 'सदस्यों के हिस्से'),
+                        $mmr ? $b_(count($mmr) . ' member(s) have their own income above the basic exemption limit, so their share of the income is taxed at the maximum marginal rate (section 167B(2)).', count($mmr) . ' सदस्य की अपनी आय मूल छूट सीमा से अधिक है, इसलिए उनके हिस्से की आय पर अधिकतम सीमांत दर लगती है (धारा 167B(2))।')
+                            : $b_(count($members) . ' members, shares total 100%; income is taxed at slab rates.', count($members) . ' सदस्य, कुल हिस्सा 100%; आय पर स्लैब दरें लगती हैं।'));
+                }
+            }
+            if ($kind === 'trust') {
+                $this->add('trust_mmr', 'warn', 'tax', $b_('Trust not claiming exemption', 'छूट न लेने वाला ट्रस्ट'),
+                    $b_('A trust that does not claim exemption u/s 11 / 10(23C) is taxed at the maximum marginal rate (section 164). If the beneficiaries and their shares are known and fixed, the tax may be lower — check with your CA.', 'धारा 11 / 10(23C) की छूट न लेने वाले ट्रस्ट पर अधिकतम सीमांत दर लगती है (धारा 164)। लाभार्थी और उनके हिस्से तय हों तो टैक्स कम हो सकता है — अपने CA से पूछें।'));
+            }
+        }
+        if ($company) {
             $regime = (string) ($p['regime'] ?? 'normal');
             if (!empty($p['regimeOptedEarlier']) && $regime === 'normal') {
                 $this->add('regime', 'error', 'profile', $b_('Section 115BAA option', '115BAA विकल्प'),
@@ -131,7 +162,7 @@ class CorporateValidator
         // ---------------- 2. documents ----------------
         $needed = [];
         foreach (DocumentCatalog::ids() as $id) {
-            if (DocumentCatalog::required($id, ['_kind' => $kind, 'audit' => !empty($audit['liable'])]) && !in_array($docs[$id]['status'] ?? null, ['extracted', 'confirmed', 'not_applicable'], true)) {
+            if (DocumentCatalog::required($id, ['_kind' => $kind, 'audit' => !empty($audit['liable']), '_itr' => 'ITR-' . ($company ? '6' : '5')]) && !in_array($docs[$id]['status'] ?? null, ['extracted', 'confirmed', 'not_applicable'], true)) {
                 $needed[] = DocumentCatalog::get($id)['name'];
             }
         }
@@ -278,7 +309,7 @@ class CorporateValidator
                 $b_('Tax on book profit u/s 115JB (' . $inr($alt['total']) . ') is higher than normal tax (' . $inr($res['normal']['total']) . '), so MAT is payable. MAT credit of ' . $inr($alt['credit_created']) . ' is carried forward for 15 years.', 'बुक प्रॉफ़िट पर 115JB टैक्स (' . $inr($alt['total']) . ') सामान्य टैक्स (' . $inr($res['normal']['total']) . ') से ज़्यादा है, इसलिए MAT देना होगा। ' . $inr($alt['credit_created']) . ' का MAT क्रेडिट 15 साल आगे जाएगा।'),
                 $b_('Section 115JB: a company pays at least 15% of its book profit; the extra paid becomes MAT credit (115JAA).', 'धारा 115JB: कंपनी कम से कम बुक प्रॉफ़िट का 15% देती है; अतिरिक्त राशि MAT क्रेडिट (115JAA) बनती है।'));
         }
-        if ($firm && $alt['applicable']) {
+        if (!$company && $alt['applicable']) {
             $this->add('amt', 'warn', 'tax', $b_('AMT applies', 'AMT लागू'), $b_('Alternate minimum tax u/s 115JC (' . $inr($alt['total']) . ') is higher than normal tax, so AMT is payable. Credit of ' . $inr($alt['credit_created']) . ' is carried forward.', '115JC का AMT (' . $inr($alt['total']) . ') सामान्य टैक्स से ज़्यादा है, इसलिए AMT देना होगा। ' . $inr($alt['credit_created']) . ' का क्रेडिट आगे जाएगा।'));
         }
         // the 115BAA option can be exercised only in a return filed by the due date u/s 139(1) (s. 115BAA(5))
@@ -316,7 +347,7 @@ class CorporateValidator
         return $this->result($status, $due);
     }
 
-    private function result(string $status, string $due): array
+    protected function result(string $status, string $due): array
     {
         $errors = count(array_filter($this->C, fn ($c) => $c['status'] === 'error'));
         $warns = count(array_filter($this->C, fn ($c) => $c['status'] === 'warn'));

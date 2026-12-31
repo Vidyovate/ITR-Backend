@@ -27,7 +27,13 @@ class CorporateController extends Controller
         'adjustments' => 4, 'depreciation' => 4, 'partners' => 4,
         'other' => 5, 'losses' => 5, 'deductions' => 5, 'mat' => 5,
         'taxes' => 6,
+        // AOP / BOI members (step 1) and ITR-7 blocks
+        'members' => 1,
+        'receipts' => 3, 'application' => 4, 'accumulation' => 5, 'party' => 5,
     ];
+
+    /** ITR-7 sections live under business.exempt */
+    private const EXEMPT_SECTIONS = ['receipts', 'application', 'accumulation', 'party'];
 
     public function __construct(private FilingService $filings, private CorporateService $corp)
     {
@@ -49,14 +55,16 @@ class CorporateController extends Controller
 
         return [
             'kind' => $filing->kind,
-            'itr_form' => CorporateDefaults::itrForm($filing->kind),
+            'itr_form' => CorporateDefaults::itrForm($filing->kind, $b),
             'business' => $b,
             'field_sources' => $filing->field_sources ?? (object) [],
             'result' => $res,
             'compare_115BAA' => ($baa = $this->corp->compare115BAA($filing, $b)) ? CorporateService::summary($baa) : null,
             'meta' => [
                 'depreciation_blocks' => collect($rules['depreciation_blocks'])->map(fn ($d, $k) => ['key' => $k, 'rate' => $d['rate'], 'group' => $d['group'], 'label' => $d['label'], 'additional' => $d['additional']])->values(),
-                'deductions' => collect($rules['deductions'])->filter(fn ($d) => $d[$filing->kind] ?? false)->keys()->values(),
+                'deductions' => collect($rules['deductions'])->filter(fn ($d) => $d[CorporateDefaults::isPerson((string) $filing->kind) ? 'person' : $filing->kind] ?? false)->keys()->values(),
+                'kind_label' => \App\Tax\EntityKinds::LABELS[$filing->kind] ?? null,
+                'itr7_capable' => in_array($filing->kind, \App\Tax\EntityKinds::ITR7_CAPABLE, true),
                 'due_date' => $this->corp->dueDate($filing, $b),
                 // depreciation allowable as per the tax audit report (3CD clause 18), to check the blocks against
                 'depreciation_3cd' => (function () use ($filing) {
@@ -100,12 +108,45 @@ class CorporateController extends Controller
 
         if ($section === 'profile') {
             $data['pan'] = strtoupper((string) $request->user()->pan);   // the return is always for the account PAN
-            if (isset($data['regime']) && $filing->kind !== 'company') {
-                $data['regime'] = 'normal';
+            if (isset($data['regime'])) {
+                $data['regime'] = match (true) {
+                    $filing->kind === 'company' => in_array($data['regime'], ['normal', '115BAA', '115BAB', '115BA'], true) ? $data['regime'] : 'normal',
+                    CorporateDefaults::isPerson((string) $filing->kind) => $data['regime'] === 'old' ? 'old' : 'new',
+                    default => 'normal',
+                };
+            }
+            if (isset($data['exemption']) && !in_array($filing->kind, \App\Tax\EntityKinds::ITR7_CAPABLE, true)) {
+                $data['exemption'] = 'none';
+            }
+            if (($data['exemption'] ?? null) === 'sec13A' && $filing->kind !== 'aop') {
+                $data['exemption'] = 'none';           // only a political party (registered as an AOP) uses 13A
             }
             $b['profile'] = array_replace_recursive($b['profile'], $data);
         } elseif (in_array($section, ['partners', 'shareholders', 'directors'], true)) {
             $b[$section] = array_values($data['items'] ?? []);
+        } elseif ($section === 'members') {
+            $b['profile']['members'] = array_values($data['items'] ?? []);
+            foreach (['sharesDeterminate', 'allMembersCompanies'] as $k) {
+                if (array_key_exists($k, $data)) {
+                    $b['profile'][$k] = (bool) $data[$k];
+                }
+            }
+        } elseif (in_array($section, self::EXEMPT_SECTIONS, true)) {
+            if ($section === 'accumulation') {
+                foreach (['accumulation', 'deemed9A'] as $k) {
+                    if (isset($data[$k])) {
+                        $b['exempt'][$k] = array_replace($b['exempt'][$k], $data[$k]);
+                    }
+                }
+                if (array_key_exists('priorAccumulations', $data)) {
+                    $b['exempt']['priorAccumulations'] = array_values($data['priorAccumulations'] ?? []);
+                }
+                if (array_key_exists('violation13', $data)) {
+                    $b['exempt']['violation13'] = $data['violation13'];
+                }
+            } else {
+                $b['exempt'][$section] = array_replace($b['exempt'][$section], $data);
+            }
         } elseif ($section === 'depreciation') {
             $b['depreciation']['blocks'] = array_values($data['blocks'] ?? []);
         } elseif ($section === 'other') {
@@ -124,8 +165,9 @@ class CorporateController extends Controller
 
         // what the user changed is now theirs, not the document's
         $owned = (array) ($filing->field_sources ?? []);
+        $prefix = in_array($section, self::EXEMPT_SECTIONS, true) && $section !== 'accumulation' ? "exempt.$section." : ($section === 'accumulation' ? 'exempt.' : $section . '.');
         foreach (array_keys($owned) as $path) {
-            if (str_starts_with($path, $section . '.') && self::touched($data, substr($path, strlen($section) + 1))) {
+            if (str_starts_with($path, $prefix) && self::touched($data, substr($path, strlen($prefix)))) {
                 unset($owned[$path]);
             }
         }
@@ -164,13 +206,21 @@ class CorporateController extends Controller
             'profile' => [
                 'name' => ['sometimes', 'string', 'min:2', 'max:125'],
                 'registrationNo' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]*$/'],
-                'entityType' => ['sometimes', Rule::in($filing->kind === 'firm' ? ['firm', 'llp'] : ['private', 'public'])],
+                'entityType' => ['sometimes', Rule::in(match ($filing->kind) {
+                    'firm' => ['firm', 'llp'], 'company' => ['private', 'public'], 'aop' => ['aop', 'society', 'cooperative'],
+                    'trust' => ['private_trust', 'public_trust'], 'ajp' => ['ajp', 'estate_deceased', 'estate_insolvent'], default => [$filing->kind],
+                })],
+                'exemption' => ['sometimes', Rule::in(['none', 'sec11', 'sec10_23C', 'sec13A'])],
+                'objects' => ['sometimes', Rule::in(['charitable', 'religious', 'both'])],
+                'registration' => ['sometimes', 'array'], 'registration.section' => ['nullable', Rule::in(['12AB', '12AA', '12A', '10(23C)'])],
+                'registration.number' => $text(40), 'registration.date' => $date, 'registration.validFrom' => $date, 'registration.validTo' => $date,
+                'registration.g80' => ['sometimes', 'boolean'], 'registration.g80Number' => $text(40),
                 'incorporationDate' => $date, 'commencementDate' => $date,
                 'email' => ['nullable', 'email', 'max:190'], 'mobile' => ['nullable', 'regex:/^[6-9][0-9]{9}$/'],
                 'flatNo' => $text(), 'address' => $text(), 'locality' => $text(), 'city' => $text(60), 'state' => $text(60),
                 'pincode' => ['nullable', 'regex:/^[1-9][0-9]{5}$/'],
                 'domestic' => ['sometimes', 'boolean'], 'natureOfBusiness' => $text(200), 'manufacturing' => ['sometimes', 'boolean'],
-                'regime' => ['sometimes', Rule::in(['normal', '115BAA', '115BAB', '115BA'])], 'regimeOptedEarlier' => ['sometimes', 'boolean'],
+                'regime' => ['sometimes', Rule::in(['normal', '115BAA', '115BAB', '115BA', 'new', 'old'])], 'regimeOptedEarlier' => ['sometimes', 'boolean'],
                 'regimeFormAck' => $text(30), 'regimeFormDate' => $date,
                 'turnoverAbove400cr' => ['sometimes', 'boolean'], 'babNonManufacturingIncome' => $money,
                 'unlisted' => ['sometimes', 'boolean'], 'startupDpiit' => ['sometimes', 'boolean'], 'startupNo' => $text(40),
@@ -227,6 +277,26 @@ class CorporateController extends Controller
                 'd80GGB' => $money, 'd80GGC' => $money, 'd80IAC' => $money, 'additionalEmployeeCost' => $money, 'dividendDistributed' => $money,
             ],
             'mat' => array_fill_keys(array_keys(CorporateDefaults::empty('company')['mat']), $money),
+            'members' => [
+                'items' => ['present', 'array', 'max:200'], 'items.*.name' => ['required', 'string', 'min:2', 'max:125'],
+                'items.*.pan' => ['nullable', 'regex:/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/'], 'items.*.share' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'items.*.incomeAboveExemption' => ['sometimes', 'boolean'], 'items.*.isCompany' => ['sometimes', 'boolean'],
+                'sharesDeterminate' => ['sometimes', 'boolean'], 'allMembersCompanies' => ['sometimes', 'boolean'],
+            ],
+            'receipts' => array_fill_keys(array_keys(CorporateDefaults::empty('trust')['exempt']['receipts']), $money) + ['capitalGains' => $signed],
+            'application' => array_fill_keys(array_keys(CorporateDefaults::empty('trust')['exempt']['application']), $money),
+            'accumulation' => [
+                'accumulation' => ['sometimes', 'array'], 'accumulation.amount' => $money, 'accumulation.form10Date' => $date, 'accumulation.ackNo' => $text(30),
+                'accumulation.purpose' => $text(300), 'accumulation.years' => ['nullable', 'integer', 'min:1', 'max:5'],
+                'deemed9A' => ['sometimes', 'array'], 'deemed9A.amount' => $money, 'deemed9A.filedDate' => $date, 'deemed9A.ackNo' => $text(30),
+                'priorAccumulations' => ['sometimes', 'array', 'max:10'], 'priorAccumulations.*.ay' => $ay, 'priorAccumulations.*.amount' => $money,
+                'priorAccumulations.*.utilised' => $money, 'priorAccumulations.*.taxedEarlier' => ['sometimes', 'boolean'],
+                'violation13' => $money,
+            ],
+            'party' => [
+                'booksMaintained' => ['sometimes', 'boolean'], 'audited' => ['sometimes', 'boolean'], 'contributionReportFiled' => ['sometimes', 'boolean'],
+                'reportDate' => $date, 'cashDonationsAbove2000' => $money,
+            ],
             'taxes' => [
                 'tds' => $money, 'tcs' => $money,
                 'advance' => ['sometimes', 'array', 'max:50'], 'advance.*.date' => $date, 'advance.*.amount' => $money, 'advance.*.bsr' => ['nullable', 'regex:/^[0-9]{7}$/'], 'advance.*.challan' => ['nullable', 'regex:/^[0-9]{1,5}$/'],

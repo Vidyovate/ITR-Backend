@@ -36,7 +36,7 @@ class CorporateFlowTest extends TestCase
     public function test_unsupported_pan_type_is_rejected(): void
     {
         $this->postJson('/api/v1/auth/register', [
-            'name' => 'Some Trust', 'email' => 't@example.com', 'mobile' => '9812345670', 'pan' => 'AAATS1234K',
+            'name' => 'Some Department', 'email' => 't@example.com', 'mobile' => '9812345670', 'pan' => 'AAAGS1234K',
             'dob' => '2010-01-01', 'password' => 'secret123', 'password_confirmation' => 'secret123',
         ])->assertStatus(422)->assertJsonValidationErrors('pan');
     }
@@ -117,5 +117,45 @@ class CorporateFlowTest extends TestCase
             ['name' => 'A Sharma', 'share' => 60, 'capital' => 2000000, 'interest' => 300000, 'remuneration' => 1200000],
             ['name' => 'B Sharma', 'share' => 40, 'remuneration' => 600000],
         ]], $h)->assertOk()->assertJsonPath('data.result.business.partners.interest_disallowed', 60000);
+    }
+
+    public function test_aop_flow_itr5_members_and_regime(): void
+    {
+        $reg = $this->register([
+            'name' => 'Green Valley Society', 'email' => 'aop@example.com', 'mobile' => '9812345673', 'pan' => 'AAAAG1234K', 'dob' => '2014-01-01', 'registration_no' => 'S/1234/2014',
+        ]);
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+        $this->getJson("/api/v1/filings/$id", $h)->assertJsonPath('data.kind', 'aop')->assertJsonPath('data.itr_form', 'ITR-5');
+
+        // a company regime is coerced to the new regime for an AOP
+        $this->putJson("/api/v1/filings/$id/business/profile", ['regime' => '115BAA'], $h)->assertOk()->assertJsonPath('data.business.profile.regime', 'new');
+        $this->putJson("/api/v1/filings/$id/business/pl", ['revenue' => 3000000, 'otherExpenses' => 1000000], $h)->assertOk();
+        $this->getJson("/api/v1/filings/$id/business/tax", $h)->assertOk()->assertJsonPath('data.result.normal.tax', 200000);
+
+        $this->putJson("/api/v1/filings/$id/business/members", ['items' => [['name' => 'A', 'share' => 50]], 'sharesDeterminate' => false], $h)->assertOk();
+        $this->getJson("/api/v1/filings/$id/business/tax", $h)->assertOk()->assertJsonPath('data.result.normal.tax', 600000);
+    }
+
+    public function test_trust_flow_itr7(): void
+    {
+        $reg = $this->register([
+            'name' => 'Seva Charitable Trust', 'email' => 'trust@example.com', 'mobile' => '9812345674', 'pan' => 'AAATS1234K', 'dob' => '2005-01-01', 'registration_no' => 'TR-2005-77',
+        ]);
+        $h = ['Authorization' => 'Bearer ' . $reg['token']];
+        $id = $reg['filing_id'];
+        $this->getJson("/api/v1/filings/$id", $h)->assertJsonPath('data.kind', 'trust');
+
+        $this->putJson("/api/v1/filings/$id/business/profile", ['exemption' => 'sec11', 'objects' => 'Education',
+            'registration' => ['section' => '12AB', 'number' => 'AAATS1234KE20211', 'validFrom' => '2022-04-01', 'validTo' => '2027-03-31']], $h)->assertOk();
+        $this->getJson("/api/v1/filings/$id", $h)->assertJsonPath('data.itr_form', 'ITR-7');
+
+        $this->putJson("/api/v1/filings/$id/business/receipts", ['voluntary' => 1000000], $h)->assertOk();
+        $this->putJson("/api/v1/filings/$id/business/application", ['revenue' => 700000], $h)->assertOk();
+        $tax = $this->getJson("/api/v1/filings/$id/business/tax", $h)->assertOk()->json('data.result');
+        $this->assertSame(150000, $tax['total_income']);           // 85% of 10 L = 8.5 L, applied 7 L
+
+        $exp = $this->getJson("/api/v1/filings/$id/export/json", $h)->assertOk()->json('data');
+        $this->assertArrayHasKey('ITR7', $exp['itr_json']['ITR']);
     }
 }

@@ -32,7 +32,9 @@ class ReturnPreviewBuilder
         $sections[] = self::section('part_a', 'Part A – General information', 'भाग A – सामान्य जानकारी', [
             $r('Name', 'नाम', $p['name'] ?? ''),
             $r('PAN', 'PAN', strtoupper((string) ($p['pan'] ?? ''))),
-            $r('Date of birth', 'जन्मतिथि', $p['dob'] ?? ''),
+            ($f['kind'] ?? '') === 'huf' ? $r('Status', 'स्थिति', 'Hindu Undivided Family (HUF)') : null,
+            ($f['kind'] ?? '') === 'huf' ? $r('Date of formation', 'गठन की तारीख', $p['dob'] ?? '') : $r('Date of birth', 'जन्मतिथि', $p['dob'] ?? ''),
+            ($f['kind'] ?? '') === 'huf' ? $r('Karta', 'कर्ता', trim(($p['kartaName'] ?? '') . (!empty($p['kartaPan']) ? ' (' . strtoupper($p['kartaPan']) . ')' : ''))) : null,
             $r('Address', 'पता', trim(implode(', ', array_filter(array_map(fn ($v) => trim((string) $v), [$p['flatNo'] ?? '', $p['address'] ?? '', $p['locality'] ?? '', $p['city'] ?? '', $p['state'] ?? '', $p['pincode'] ?? '']))))),
             $r('Mobile / Email', 'मोबाइल / ईमेल', trim(($p['mobile'] ?? '') . ' / ' . ($p['email'] ?? ''), ' /')),
             $r('Residential status', 'आवासीय स्थिति', ['resident' => 'Resident', 'rnor' => 'Resident but not ordinarily resident', 'nri' => 'Non-resident'][TaxCalculator::residency($p)]),

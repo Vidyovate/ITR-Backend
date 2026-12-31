@@ -31,6 +31,30 @@ $base = [
         'partner_interest_max_rate' => 0.12,         // simple interest on capital
         'remuneration' => ['first_slab' => 600000, 'first_min' => 300000, 'first_pct' => 0.90, 'rest_pct' => 0.60],
     ],
+    // AOP / BOI / artificial juridical person / non-exempt trust (ITR-5): individual slab rates from tax_rules.php,
+    // new regime (115BAC) by default; maximum marginal rate where section 167B / 164 applies
+    'person' => [
+        'mmr_rate' => 0.30,
+        'surcharge' => [[5000000, 0.10], [10000000, 0.15], [20000000, 0.25], [50000000, 0.37]],
+        'surcharge_max_new_regime' => 0.25,
+        'surcharge_max_special_income' => 0.15,       // 111A / 112 / 112A / dividend
+        'surcharge_max_aop_of_companies' => 0.15,     // AOP whose members are all companies
+        'amt_threshold' => 2000000,                   // 115JEE(2): AMT not for ATI up to ₹20 lakh
+    ],
+    // ITR-7: trusts / institutions (11-12, 10(23C)) and political parties (13A)
+    'exempt' => [
+        'rate' => 0.30,                     // 115BBI specified income and 115BBC anonymous donations
+        'set_apart_pct' => 0.15,            // may be accumulated without conditions
+        'anonymous_min' => 100000,          // 115BBC: anonymous donations up to the higher of ₹1 lakh…
+        'anonymous_pct' => 0.05,            // …or 5% of total donations are not taxed
+        'tds_default_disallow' => 0.30,     // 11(1) r.w.s 40(a)(ia)
+        'donation_to_trust_pct' => 0.85,    // Explanation 2 to 11(1): only 85% of a donation to another trust is application
+        'accumulation_years' => 5,          // 11(2)
+        'party_cash_limit' => 2000,         // 13A: no donation above ₹2,000 except by banking channel
+        'party_report_limit' => 20000,      // 13A: contributions above ₹20,000 reported to the Election Commission
+    ],
+    // local authority: flat 30%, 12% surcharge above ₹1 crore (same as a firm)
+    'local' => ['rate' => 0.30, 'surcharge' => [0.12, 0.12]],
     'surcharge_thresholds' => [10000000, 100000000],  // ₹1 crore, ₹10 crore
     'cess' => 0.04,
     'special_rates' => ['stcg111A' => 0.20, 'ltcg112A' => 0.125, 'ltcg112A_exempt' => 125000, 'ltcgOther' => 0.125, 'winnings' => 0.30, 'vda' => 0.30],
@@ -56,12 +80,13 @@ $base = [
     'max_depreciation_rate_new_regime' => 40,        // 115BA/BAA/BAB: rates above 40% restricted, no additional depreciation
     // Chapter VI-A deductions a company / firm may claim, and which survive 115BAA / 115BAB
     'deductions' => [
-        '80G' => ['company' => true, 'firm' => true, 'new_regime' => false],
-        '80GGB' => ['company' => true, 'firm' => false, 'new_regime' => false],
-        '80GGC' => ['company' => false, 'firm' => true, 'new_regime' => false],
-        '80IAC' => ['company' => true, 'firm' => true, 'new_regime' => false, 'amt' => true],
-        '80JJAA' => ['company' => true, 'firm' => true, 'new_regime' => true, 'amt' => true],
-        '80M' => ['company' => true, 'firm' => false, 'new_regime' => true],
+        // person = AOP / BOI / AJP / non-exempt trust
+        '80G' => ['company' => true, 'firm' => true, 'person' => true, 'local' => true, 'new_regime' => false],
+        '80GGB' => ['company' => true, 'firm' => false, 'person' => false, 'local' => false, 'new_regime' => false],
+        '80GGC' => ['company' => false, 'firm' => true, 'person' => true, 'local' => false, 'new_regime' => false],
+        '80IAC' => ['company' => true, 'firm' => true, 'person' => false, 'local' => false, 'new_regime' => false, 'amt' => true],
+        '80JJAA' => ['company' => true, 'firm' => true, 'person' => true, 'local' => true, 'new_regime' => true, 'amt' => true],
+        '80M' => ['company' => true, 'firm' => false, 'person' => false, 'local' => false, 'new_regime' => true],
     ],
     'g80_qualifying_limit' => 0.10,                  // 10% of adjusted gross total income for "limited" donations
 ];

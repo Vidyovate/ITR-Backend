@@ -29,7 +29,9 @@ class SummaryController extends Controller
             $b = $corp->data($filing);
             $res = $corp->compute($filing, null, $b);
             $info = $corp->years()->info((int) $filing->tax_year);
-            $preview = CorporatePreviewBuilder::build($b, $res, $filing->validation, $info);
+            $preview = ($res['form'] ?? null) === 'ITR-7'
+                ? \App\Tax\Exempt\ExemptPreviewBuilder::build($b, $res, $filing->validation, $info)
+                : CorporatePreviewBuilder::build($b, $res, $filing->validation, $info);
 
             return [$filing, $b, $res, $preview, $info];
         }
@@ -66,7 +68,9 @@ class SummaryController extends Controller
             return $blocked;
         }
         $json = $filing->isCorporate()
-            ? CorporateJsonBuilder::build($f, $res, ['fy_start' => (int) $filing->tax_year, 'filing_status' => $filing->validation['filing_status'], 'due_date' => $filing->validation['due_date'] ?? '', 'software_id' => config('taxsaathi.itr.software_id')])
+            ? (($res['form'] ?? null) === 'ITR-7'
+                ? \App\Tax\Exempt\ExemptJsonBuilder::build($f, $res, ['fy_start' => (int) $filing->tax_year, 'filing_status' => $filing->validation['filing_status'], 'due_date' => $filing->validation['due_date'] ?? '', 'software_id' => config('taxsaathi.itr.software_id')])
+                : CorporateJsonBuilder::build($f, $res, ['fy_start' => (int) $filing->tax_year, 'filing_status' => $filing->validation['filing_status'], 'due_date' => $filing->validation['due_date'] ?? '', 'software_id' => config('taxsaathi.itr.software_id')]))
             : ItrJsonBuilder::build($f, $res, $filing->itr_form, ['filing_status' => $filing->validation['filing_status'], 'software_id' => config('taxsaathi.itr.software_id')]);
         $schema = $this->schema->validate($json, $filing->itr_form, (int) $filing->tax_year + 1);
         $filing->log('export_json', ['itr' => $filing->itr_form, 'schema_valid' => $schema['valid']]);

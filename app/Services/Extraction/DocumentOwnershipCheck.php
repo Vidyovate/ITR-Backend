@@ -19,16 +19,16 @@ namespace App\Services\Extraction;
 class DocumentOwnershipCheck
 {
     /** PAN must be the user's: another individual's PAN (and not the user's) → reject. */
-    private const PAN_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'taxaudit', 'prevreturn'];
+    private const PAN_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'taxaudit', 'prevreturn', 'form10b', 'form10'];
 
     /** If neither the user's PAN nor name is found, the user is warned (health / 80C proofs may be in a family member's name). */
-    private const NAME_DOCS = ['salaryslip', 'cg', 'bank', 'homeloan', 'rent', 'donation', 'financials', 'taxaudit', 'prevreturn', 'partnerdeed'];
+    private const NAME_DOCS = ['salaryslip', 'cg', 'bank', 'homeloan', 'rent', 'donation', 'financials', 'taxaudit', 'prevreturn', 'partnerdeed', 'aopdeed', 'registration'];
 
     /** These must show the user's PAN or name; if neither can be read → reject. */
     private const STRICT_DOCS = ['form16', 'form26as', 'ais', 'tis'];
 
     /** Documents that state the year they relate to. */
-    private const YEAR_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'inv80c', 'health', 'donation', 'rent', 'financials', 'taxaudit', 'prevreturn'];
+    private const YEAR_DOCS = ['form16', 'form26as', 'ais', 'tis', 'salaryslip', 'cg', 'bank', 'homeloan', 'inv80c', 'health', 'donation', 'rent', 'financials', 'taxaudit', 'prevreturn', 'form10b'];
 
     private const MONTHS = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12];
 

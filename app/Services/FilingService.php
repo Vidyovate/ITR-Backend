@@ -46,9 +46,15 @@ class FilingService
         if (!$filing->exists) {
             $filing->fill(Filing::defaultsFor($user, $taxYear));
             $kind = $user->kind();
-            if ($kind !== 'individual') {
-                // companies / firms: own data block, no personal answers
-                $filing->kind = $kind;
+            $filing->kind = $kind;
+            if ($kind === 'huf') {
+                // HUF: personal flow without salary questions
+                $a = (array) $filing->answers;
+                $a['salary'] = false;
+                $filing->answers = $a;
+            }
+            if (\App\Tax\EntityKinds::isCorporate($kind)) {
+                // companies / firms / AOP / trusts…: own data block, no personal answers
                 $filing->business = \App\Tax\Corporate\CorporateDefaults::empty($kind, [
                     'name' => $user->name, 'pan' => $user->pan, 'dob' => $user->dob?->format('Y-m-d'),
                     'email' => $user->email, 'mobile' => $user->mobile, 'cin' => $user->registration_no,

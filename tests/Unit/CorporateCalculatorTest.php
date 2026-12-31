@@ -188,6 +188,8 @@ class CorporateCalculatorTest extends TestCase
         $this->assertSame('individual', D::kindFromPan('ABCPE1234F'));
         $this->assertSame('company', D::kindFromPan('AABCA1234F'));
         $this->assertSame('firm', D::kindFromPan('AAAFS1234K'));
-        $this->assertNull(D::kindFromPan('AAATS1234K'));     // trust — not in the MVP
+        $this->assertSame('trust', D::kindFromPan('AAATS1234K'));
+        $this->assertSame('huf', D::kindFromPan('AAAHS1234K'));
+        $this->assertNull(D::kindFromPan('AAAGS1234K'));     // government — not supported
     }
 }

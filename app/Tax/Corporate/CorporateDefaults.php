@@ -24,37 +24,40 @@ class CorporateDefaults
         'summary' => ['en' => 'Summary & preview', 'hi' => 'सारांश व प्रीव्यू'],
     ];
 
-    /** individual | company | firm | null (not supported) */
+    /** individual | huf | company | firm | aop | boi | ajp | local | trust | null (not supported) */
     public static function kindFromPan(?string $pan): ?string
     {
-        $pan = strtoupper(trim((string) $pan));
-        if (!preg_match('/^[A-Z]{3}[A-Z][A-Z][0-9]{4}[A-Z]$/', $pan)) {
-            return null;
-        }
-
-        return match ($pan[3]) {
-            'P' => 'individual',
-            'C' => 'company',
-            'F' => 'firm',
-            default => null,
-        };
+        return \App\Tax\EntityKinds::fromPan($pan);
     }
 
-    public static function itrForm(string $kind): string
+    /** ITR-7 when the entity claims exemption (trust / institution / political party), ITR-6 for a company, ITR-5 otherwise. */
+    public static function itrForm(string $kind, ?array $b = null): string
     {
-        return $kind === 'firm' ? 'ITR-5' : 'ITR-6';
+        if (in_array($kind, \App\Tax\EntityKinds::ITR7_CAPABLE, true) && ($b['profile']['exemption'] ?? 'none') !== 'none') {
+            return 'ITR-7';
+        }
+
+        return $kind === 'company' ? 'ITR-6' : 'ITR-5';
+    }
+
+    /** AOP / BOI / AJP / non-exempt trust: taxed at individual slab rates (115BAC by default) or at MMR. */
+    public static function isPerson(string $kind): bool
+    {
+        return CorporateCalculator::isPerson($kind);
     }
 
     public static function empty(string $kind, array $user = []): array
     {
         $firm = $kind === 'firm';
+        $person = self::isPerson($kind);
 
         return [
             'profile' => [
                 'name' => (string) ($user['name'] ?? ''),
                 'pan' => strtoupper((string) ($user['pan'] ?? '')),
                 'registrationNo' => (string) ($user['cin'] ?? ''),        // CIN (company) / LLPIN (LLP)
-                'entityType' => $firm ? 'firm' : 'private',              // company: private | public ; firm: firm | llp
+                'entityType' => match ($kind) { 'firm' => 'firm', 'company' => 'private', 'aop' => 'aop', 'trust' => 'private_trust', default => $kind },
+                // company: private | public ; firm: firm | llp ; aop: aop | society | cooperative ; trust: private_trust | public_trust
                 'incorporationDate' => (string) ($user['dob'] ?? ''),
                 'commencementDate' => '',
                 'email' => (string) ($user['email'] ?? ''),
@@ -64,7 +67,7 @@ class CorporateDefaults
                 'natureOfBusiness' => '',
                 'manufacturing' => false,
                 // companies only
-                'regime' => 'normal',                  // normal | 115BAA | 115BAB | 115BA
+                'regime' => $person ? 'new' : 'normal', // company: normal | 115BAA | 115BAB | 115BA ; AOP / BOI / AJP / trust: new | old
                 'regimeOptedEarlier' => false,         // 115BAA option, once exercised, cannot be withdrawn
                 'regimeFormAck' => '', 'regimeFormDate' => '',
                 'turnoverAbove400cr' => false,
@@ -72,9 +75,16 @@ class CorporateDefaults
                 'unlisted' => true,
                 'startupDpiit' => false, 'startupNo' => '',
                 'msme' => false, 'msmeNo' => '',
-                // audit
+                // AOP / BOI: members and how their shares are fixed (section 167B)
+                'sharesDeterminate' => true,
+                'allMembersCompanies' => false,
+                'members' => [],                       // name, pan, share %, incomeAboveExemption, isCompany
+                // ITR-7: exemption claimed — none | sec11 (12A / 12AA / 12AB trust or institution) | sec10_23C | sec13A (political party)
+                'exemption' => 'none',
+                'registration' => ['section' => '12AB', 'number' => '', 'date' => '', 'validFrom' => '', 'validTo' => '', 'g80' => false, 'g80Number' => ''],
+                'objects' => 'charitable',             // charitable | religious | both
                 'audit' => [
-                    'liable' => !$firm, 'auditorName' => '', 'membershipNo' => '', 'firmName' => '', 'firmRegNo' => '',
+                    'liable' => $kind === 'company', 'auditorName' => '', 'membershipNo' => '', 'firmName' => '', 'firmRegNo' => '',
                     'auditorPan' => '', 'reportDate' => '', 'reportFiledDate' => '', 'ackNo' => '', 'udin' => '',
                 ],
                 'principalOfficer' => ['name' => '', 'pan' => '', 'designation' => $firm ? 'Partner' : 'Director'],
@@ -113,6 +123,20 @@ class CorporateDefaults
             'mat' => ['reserves' => 0, 'unascertained' => 0, 'dividend' => 0, 'exemptExpenses' => 0, 'revaluationDep' => 0, 'otherAdditions' => 0,
                 'reserveWithdrawn' => 0, 'lowerOfLossOrDepreciation' => 0, 'otherDeductions' => 0],
             'taxes' => ['tds' => 0, 'tcs' => 0, 'advance' => [], 'selfAssessment' => []],
+            // ITR-7 (trusts / institutions / political parties)
+            'exempt' => [
+                'receipts' => ['voluntary' => 0, 'corpus' => 0, 'corpusNotInvested' => 0, 'anonymous' => 0, 'foreign' => 0,
+                    'grants' => 0, 'fees' => 0, 'interest' => 0, 'dividend' => 0, 'rent' => 0, 'businessIncidental' => 0,
+                    'capitalGains' => 0, 'other' => 0, 'agricultural' => 0],
+                'application' => ['revenue' => 0, 'capital' => 0, 'donationsToTrusts' => 0, 'donationsToTrustsCorpus' => 0,
+                    'fromCorpus' => 0, 'fromLoans' => 0, 'loanRepaid' => 0, 'corpusRestored' => 0, 'depreciation' => 0,
+                    'tdsDefault' => 0, 'cashOver10000' => 0, 'outsideIndia' => 0],
+                'deemed9A' => ['amount' => 0, 'filedDate' => '', 'ackNo' => ''],
+                'accumulation' => ['amount' => 0, 'form10Date' => '', 'ackNo' => '', 'purpose' => '', 'years' => 5],
+                'priorAccumulations' => [],      // ay, amount, utilised, taxedEarlier
+                'violation13' => 0,              // income not exempt because of section 13(1)(c) / (d)
+                'party' => ['booksMaintained' => false, 'audited' => false, 'contributionReportFiled' => false, 'reportDate' => '', 'cashDonationsAbove2000' => 0],
+            ],
             'shareholders' => [],                   // unlisted companies: name, pan, shares, percent
             'directors' => [],                      // name, din, pan, designation
         ];

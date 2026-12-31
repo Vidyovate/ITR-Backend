@@ -110,6 +110,13 @@ class RuleParser
             'deemed41' => ['/section\s+41/i'],
             'taxDepreciation' => ['/depreciation\s+allowable|total\s+depreciation/i'],
         ],
+        'form10b' => [
+            'grossReceipts' => ['/total\s+income\s+of\s+the\s+(trust|institution)|gross\s+receipts|total\s+receipts/i'],
+            'applied' => ['/amount\s+applied|application\s+of\s+income/i'],
+            'accumulated' => ['/accumulated\s+or\s+set\s+apart|accumulat(ed|ion)\s+u\/s\s+11\(2\)/i'],
+            'corpusReceived' => ['/corpus\s+donations?/i'],
+            'anonymousDonations' => ['/anonymous\s+donations?/i'],
+        ],
         'prevreturn' => [
             'bfBusinessLoss' => ['/business\s+loss.*carried\s+forward|loss\s+to\s+be\s+carried\s+forward/i'],
             'unabsorbedDepreciation' => ['/unabsorbed\s+depreciation/i'],
@@ -161,7 +168,7 @@ class RuleParser
             }
             $data['months'] = 1;
         }
-        if ($type === 'taxaudit' && preg_match('/\bUDIN\W*([0-9]{8}[A-Z0-9]{10})\b/i', $text, $m)) {
+        if (in_array($type, ['taxaudit', 'form10b'], true) && preg_match('/\bUDIN\W*([0-9]{8}[A-Z0-9]{10})\b/i', $text, $m)) {
             $data['udin'] = strtoupper($m[1]);
         }
         if ($type === 'financials' && !empty($data['otherIncome'])) {

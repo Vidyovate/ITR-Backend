@@ -25,13 +25,22 @@ class CorporateCalculator
      */
     public static function compute(array $b, array $R, array $IR, array $ctx): array
     {
-        $kind = $ctx['kind'] === 'firm' ? 'firm' : 'company';
+        $kind = in_array($ctx['kind'] ?? '', self::KINDS, true) ? $ctx['kind'] : 'company';
         $p = (array) ($b['profile'] ?? []);
-        $regime = $kind === 'company' ? (string) ($ctx['regime'] ?? ($p['regime'] ?? 'normal')) : 'normal';
-        if (!in_array($regime, ['normal', '115BA', '115BAA', '115BAB'], true)) {
+        $person = self::isPerson($kind);
+        if ($kind === 'company') {
+            $regime = (string) ($ctx['regime'] ?? ($p['regime'] ?? 'normal'));
+            if (!in_array($regime, ['normal', '115BA', '115BAA', '115BAB'], true)) {
+                $regime = 'normal';
+            }
+        } elseif ($person) {
+            // AOP / BOI / AJP / trust: new regime (115BAC) unless the old one is opted for
+            $regime = (string) ($ctx['regime'] ?? ($p['regime'] ?? 'new')) === 'old' ? 'old' : 'new';
+        } else {
             $regime = 'normal';
         }
-        $newRegime = $regime !== 'normal';
+        // "new regime" here = a concessional regime that takes away additional depreciation, MAT / AMT and most deductions
+        $newRegime = $kind === 'company' ? $regime !== 'normal' : ($person && $regime === 'new');
         $domestic = ($p['domestic'] ?? true) !== false;
         $fy = (int) $ctx['fy_start'];
         $ay = $fy + 1;
@@ -77,15 +86,17 @@ class CorporateCalculator
         $ti = N::nearest(max(0, $gti - $ded['total']), 10);              // 288A
 
         // ---------------- normal tax ----------------
-        $taxBase = self::normalTax($kind, $regime, $domestic, $p, $R, $ti, $special);
-        $sur = self::surcharge($kind, $regime, $domestic, $R, $ti, $taxBase['tax'], fn (float $inc) => self::normalTax($kind, $regime, $domestic, $p, $R, $inc, $special, true)['tax']);
+        $taxBase = self::normalTax($kind, $regime, $domestic, $p, $R, $ti, $special, false, $IR);
+        $sur = $person
+            ? self::personSurcharge($regime, $p, $R, $ti, $taxBase, fn (float $inc) => self::normalTax($kind, $regime, $domestic, $p, $R, $inc, $special, true, $IR))
+            : self::surcharge($kind, $regime, $domestic, $R, $ti, $taxBase['tax'], fn (float $inc) => self::normalTax($kind, $regime, $domestic, $p, $R, $inc, $special, true)['tax']);
         $cess = N::r(($taxBase['tax'] + $sur['amount']) * $R['cess']);
         $normalTotal = $taxBase['tax'] + $sur['amount'] + $cess;
 
         // ---------------- MAT (company) / AMT (firm) ----------------
         $alt = $kind === 'company'
             ? self::mat($b, $R, $domestic, $newRegime, $normalTotal, $ay)
-            : self::amt($b, $R, $ti, $ded, $normalTotal, $ay);
+            : self::amt($b, $R, $ti, $ded, $normalTotal, $ay, $kind, $newRegime);
         $liability = max($normalTotal, $alt['total']);
         $creditUsed = $alt['credit_used'];
         $finalTax = max(0, $liability - $creditUsed);
@@ -129,6 +140,7 @@ class CorporateCalculator
                 'tax_normal' => $taxBase['tax_normal'],
                 'tax_special' => $taxBase['tax_special'],
                 'special_detail' => $taxBase['special_detail'],
+                'mmr' => $taxBase['mmr'],
                 'tax' => $taxBase['tax'],
                 'surcharge' => $sur['amount'],
                 'surcharge_rate' => $sur['rate'],
@@ -411,7 +423,8 @@ class CorporateCalculator
     // =====================================================================
     public static function deductions(array $d, array $R, string $kind, bool $newRegime, float $gti, float $special, float $businessIncome, float $dividend): array
     {
-        $allowed = fn (string $s) => ($R['deductions'][$s][$kind] ?? false) && (!$newRegime || ($R['deductions'][$s]['new_regime'] ?? false));
+        $dk = self::isPerson($kind) ? 'person' : $kind;
+        $allowed = fn (string $s) => ($R['deductions'][$s][$dk] ?? false) && (!$newRegime || ($R['deductions'][$s]['new_regime'] ?? false));
         $cap = max(0, $gti - $special);           // VI-A never reduces special-rate income
         $out = [];
         $left = $cap;
@@ -468,7 +481,7 @@ class CorporateCalculator
     // =====================================================================
     // Normal tax (Part B-TTI 1–2)
     // =====================================================================
-    public static function normalTax(string $kind, string $regime, bool $domestic, array $p, array $R, float $ti, array $special, bool $atThreshold = false): array
+    public static function normalTax(string $kind, string $regime, bool $domestic, array $p, array $R, float $ti, array $special, bool $atThreshold = false, ?array $IR = null): array
     {
         $S = $R['special_rates'];
         // when the income is reduced to a surcharge threshold, normal income is reduced first
@@ -479,9 +492,18 @@ class CorporateCalculator
             $special = array_map(fn ($v) => $v * $scale, $special);
         }
 
-        if ($kind === 'firm') {
-            $rate = $R['firm']['rate'];
+        $mmrInfo = null;
+        if ($kind === 'firm' || $kind === 'local') {
+            $rate = $R[$kind]['rate'];
             $taxNormal = $normalIncome * $rate;
+        } elseif (self::isPerson($kind)) {
+            // share of income taxed at the maximum marginal rate (167B for AOP / BOI, 164 for a trust); the rest at slab rates
+            $mmrShare = self::mmrShare($kind, $p);
+            $slabs = $IR['slabs'][$regime === 'old' ? 'old' : 'new'];
+            $atMmr = $normalIncome * $mmrShare;
+            $taxNormal = $atMmr * $R['person']['mmr_rate'] + self::slabTax($normalIncome - $atMmr, $slabs);
+            $rate = $mmrShare >= 1 ? $R['person']['mmr_rate'] : 0;
+            $mmrInfo = ['share' => $mmrShare, 'income_at_mmr' => N::r($atMmr), 'income_at_slab' => N::r($normalIncome - $atMmr)];
         } else {
             $C = $R['company'];
             $rate = match (true) {
@@ -514,7 +536,110 @@ class CorporateCalculator
             'tax_special' => N::r($taxSpecial),
             'special_detail' => $detail,
             'tax' => N::r($taxNormal) + $taxSpecial,
+            'mmr' => $mmrInfo,
         ];
+    }
+
+    public const KINDS = ['company', 'firm', 'aop', 'boi', 'ajp', 'local', 'trust'];
+
+    /** AOP, BOI, artificial juridical person and non-exempt trust: taxed like an individual (slabs / 115BAC) or at MMR. */
+    public static function isPerson(string $kind): bool
+    {
+        return in_array($kind, ['aop', 'boi', 'ajp', 'trust'], true);
+    }
+
+    /** Portion of income taxed at the maximum marginal rate. */
+    public static function mmrShare(string $kind, array $p): float
+    {
+        if ($kind === 'trust') {
+            return 1.0;                                    // s. 164: private / non-exempt trust — maximum marginal rate
+        }
+        if (!in_array($kind, ['aop', 'boi'], true)) {
+            return 0.0;                                    // AJP: slab rates
+        }
+        if (($p['sharesDeterminate'] ?? true) === false) {
+            return 1.0;                                    // s. 167B(1): shares indeterminate / unknown
+        }
+        $members = array_values(array_filter((array) ($p['members'] ?? []), 'is_array'));
+        $share = 0.0;
+        foreach ($members as $m) {
+            if (!empty($m['incomeAboveExemption'])) {    // s. 167B(2): member's own income above the basic exemption limit
+                $share += max(0, (float) ($m['share'] ?? 0)) / 100;
+            }
+        }
+
+        return min(1.0, $share);
+    }
+
+    public static function slabTax(float $income, array $slabs): float
+    {
+        $tax = 0.0;
+        $prev = 0.0;
+        foreach ($slabs as [$limit, $rate]) {
+            $top = $limit === null ? $income : min($income, (float) $limit);
+            if ($top > $prev) {
+                $tax += ($top - $prev) * $rate;
+            }
+            if ($limit === null || $income <= $limit) {
+                break;
+            }
+            $prev = (float) $limit;
+        }
+
+        return $tax;
+    }
+
+    /**
+     * Surcharge for AOP / BOI / AJP / trust: 10% above ₹50 L, 15% above ₹1 Cr, 25% above ₹2 Cr, 37% above ₹5 Cr (old regime only);
+     * capped at 25% in the new regime, 15% on 111A / 112 / 112A / dividend, 15% for an AOP of companies; marginal relief at each step.
+     */
+    public static function personSurcharge(string $regime, array $p, array $R, float $ti, array $taxBase, callable $taxAt): array
+    {
+        $P = $R['person'];
+        $tax = (float) $taxBase['tax'];
+        if ($tax <= 0) {
+            return ['amount' => 0, 'rate' => 0, 'marginal_relief' => 0];
+        }
+        $cap = $regime === 'old' ? 1.0 : $P['surcharge_max_new_regime'];
+        if (!empty($p['allMembersCompanies'])) {
+            $cap = min($cap, $P['surcharge_max_aop_of_companies']);
+        }
+        $rateAt = function (float $inc) use ($P, $cap): float {
+            $r = 0.0;
+            foreach ($P['surcharge'] as [$threshold, $rate]) {
+                if ($inc > $threshold) {
+                    $r = $rate;
+                }
+            }
+
+            return min($r, $cap);
+        };
+        $amountAt = function (float $inc, array $tb) use ($rateAt, $P): float {
+            $r = $rateAt($inc);
+            $capped = (float) ($tb['special_detail']['stcg111A'] ?? 0) + (float) ($tb['special_detail']['ltcg112A'] ?? 0) + (float) ($tb['special_detail']['ltcgOther'] ?? 0);
+
+            return ($tb['tax'] - $capped) * $r + $capped * min($r, $P['surcharge_max_special_income']);
+        };
+        $rate = $rateAt($ti);
+        if ($rate <= 0) {
+            return ['amount' => 0, 'rate' => 0, 'marginal_relief' => 0];
+        }
+        $sur = $amountAt($ti, $taxBase);
+        // marginal relief: tax + surcharge may not exceed that at the threshold + income above it
+        $threshold = 0;
+        foreach ($P['surcharge'] as [$t, $r]) {
+            if ($ti > $t && $r <= $cap + 1e-9) {
+                $threshold = $t;
+            }
+        }
+        $relief = 0;
+        if ($threshold > 0) {
+            $tb = $taxAt($threshold);
+            $limit = $tb['tax'] + $amountAt($threshold, $tb) + ($ti - $threshold);
+            $relief = max(0, $tax + $sur - $limit);
+        }
+
+        return ['amount' => N::r(max(0, $sur - $relief)), 'rate' => $rate, 'marginal_relief' => N::r($relief)];
     }
 
     /** Surcharge with marginal relief at ₹1 crore and ₹10 crore. */
@@ -529,7 +654,7 @@ class CorporateCalculator
             return ['amount' => N::r($tax * $r), 'rate' => $r, 'marginal_relief' => 0];
         }
         [$t1, $t2] = $R['surcharge_thresholds'];
-        $rates = $kind === 'firm' ? $R['firm']['surcharge'] : ($domestic ? $R['company']['surcharge']['domestic'] : $R['company']['surcharge']['foreign']);
+        $rates = in_array($kind, ['firm', 'local'], true) ? $R[$kind]['surcharge'] : ($domestic ? $R['company']['surcharge']['domestic'] : $R['company']['surcharge']['foreign']);
         if ($ti <= $t1) {
             return ['amount' => 0, 'rate' => 0, 'marginal_relief' => 0];
         }
@@ -618,9 +743,15 @@ class CorporateCalculator
     // =====================================================================
     // AMT u/s 115JC + credit 115JD (firms / LLPs claiming 80-IAC / 80JJAA etc.)
     // =====================================================================
-    public static function amt(array $b, array $R, float $ti, array $ded, float $normalTotal, int $ay): array
+    public static function amt(array $b, array $R, float $ti, array $ded, float $normalTotal, int $ay, string $kind = 'firm', bool $newRegime = false): array
     {
         $F = $R['firm'];
+        if ($newRegime) {
+            return ['type' => 'AMT', 'applicable' => false, 'adjusted_total_income' => N::r($ti), 'adjustment' => 0, 'rate' => $F['amt_rate'],
+                'tax' => 0, 'surcharge' => 0, 'cess' => 0, 'total' => 0, 'amt_for_credit' => 0, 'credit_created' => 0, 'credit_available' => 0,
+                'credit_used' => 0, 'credit_carry_forward' => 0, 'credits' => [],
+                'reason' => ['en' => 'AMT does not apply under the new tax regime (115BAC); AMT credit cannot be used either.', 'hi' => 'नई टैक्स व्यवस्था (115BAC) में AMT लागू नहीं होता; AMT क्रेडिट भी उपयोग नहीं होता।']];
+        }
         $amtSections = array_keys(array_filter($R['deductions'], fn ($d) => !empty($d['amt'])));
         $adj = array_sum(array_map(fn ($s) => (float) ($ded['by_section'][$s] ?? 0), $amtSections));
         $credits = [];
@@ -635,8 +766,13 @@ class CorporateCalculator
             }
         }
         $ati = $ti + $adj;
+        if (self::isPerson($kind) && $ati <= $R['person']['amt_threshold']) {
+            $adj = 0;                                      // 115JEE(2): no AMT for these persons up to ₹20 lakh ATI
+        }
         $tax = N::r($ati * $F['amt_rate']);
-        $sur = self::surcharge('firm', 'normal', true, $R, $ati, $tax, fn (float $inc) => $inc * $F['amt_rate']);
+        $sur = self::isPerson($kind)
+            ? self::personSurcharge('old', [], $R, $ati, ['tax' => $tax, 'special_detail' => []], fn (float $inc) => ['tax' => $inc * $F['amt_rate'], 'special_detail' => []])
+            : self::surcharge($kind === 'local' ? 'local' : 'firm', 'normal', true, $R, $ati, $tax, fn (float $inc) => $inc * $F['amt_rate']);
         $cess = N::r(($tax + $sur['amount']) * $R['cess']);
         $total = $tax + $sur['amount'] + $cess;
         // 115JC applies only when such deductions are claimed; the credit (115JD) is set off in a
